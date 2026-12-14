@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from './lib/supabase';
 import {FlameBadge} from './FlameBadge';
+import {SeatStyleTeacher} from './SeatStyle';
 import {isFormalViolation} from './lib/stars';
 import './StudentRewardManagement.css';
 import {StudentPicker} from './StudentPicker';
@@ -231,7 +232,8 @@ export function StudentRewardManagement({profile,refresh}){
        <p>Tra cứu từng học sinh, ghi thưởng/phạt và xem lịch sử. Dữ liệu điểm, sao và vi phạm được quản lý thống nhất.</p>
      </div>
    </header>
-   <section className="srm-filter panel" id="srm-student-search">
+   <SeatStyleTeacher schoolId={schoolId}/>
+    <section className="srm-filter panel" id="srm-student-search">
      <StudentPicker key={selectedClass} students={visible} selectedId={studentId}
        onSelect={id=>{if(id!==studentId){setHistory([]);setStatAudit([]);}setStudentId(id);setEditing(null);setShowTotalsEditor(false);setError('');setSuccess('');}}
        label="🔎 Tìm & chọn học sinh" placeholder="Nhập tên rồi chọn đúng học sinh trong danh sách…"
