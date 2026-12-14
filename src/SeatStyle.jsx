@@ -37,7 +37,7 @@ export function SeatStyleStudent({code,pupils,data,onLocate}){
  const ownStyle=data?.styles?.find(s=>s.student_id===selected);
  const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase();
  const match=useMemo(()=>pupils.filter(s=>normalize(s.student_name).includes(normalize(query))),[pupils,query]);
- useEffect(()=>{setSelected('');setQuery('');setMessage('');setDraft({});setOpen(false);},[code]);
+ useEffect(()=>{let previous='';try{previous=sessionStorage.getItem('qlpm.seat.profile.'+code)||'';}catch{}setSelected(previous);setQuery('');setMessage('');setDraft({});setOpen(false);},[code]);
  useEffect(()=>{if(!open)return;const close=e=>{if(e.key==='Escape'&&!busy)setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open,busy]);
  async function choosePhoto(kind,file){if(!file||busy)return;setBusy(true);setMessage('');try{const value=await resizePhoto(file,kind);setDraft(d=>({...d,[kind]:value}));}catch(e){setMessage(e.message);}finally{setBusy(false);}}
  async function request(kind){
@@ -48,7 +48,8 @@ export function SeatStyleStudent({code,pupils,data,onLocate}){
  {open&&createPortal(<div className="seat-modal-overlay" onClick={()=>{if(!busy)setOpen(false);}}><section className="seat-modal" role="dialog" aria-modal="true" aria-label="Góc máy của em" onClick={e=>e.stopPropagation()}>
  <div className="seat-modal-heading"><div><h2>Góc máy của em</h2><p className="muted">Chọn tên để xem máy và trang trí.</p></div><button type="button" className="btn outline" disabled={busy} onClick={()=>setOpen(false)} aria-label="Đóng">✕</button></div>
  <label className="seat-field">Tìm họ tên<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nhập tên của em" autoFocus/></label>
- <div className="seat-name-results">{query&&match.slice(0,30).map(s=><button type="button" disabled={busy} className={'btn '+(selected===s.student_id?'primary':'outline')} key={s.student_id} onClick={()=>{setSelected(s.student_id);setMessage('');setDraft({});}}>{s.student_name} · {s.computer||'Chưa xếp máy'}</button>)}</div>
+ {pupil&&<button type="button" className="btn outline" disabled={busy} onClick={()=>{setSelected('');setQuery('');setDraft({});setMessage('');try{sessionStorage.removeItem('qlpm.seat.profile.'+code);}catch{}}}>Đổi học sinh</button>}
+ <div className="seat-name-results">{query&&match.slice(0,30).map(s=><button type="button" disabled={busy} className={'btn '+(selected===s.student_id?'primary':'outline')} key={s.student_id} onClick={()=>{setSelected(s.student_id);try{sessionStorage.setItem('qlpm.seat.profile.'+code,s.student_id);}catch{}setMessage('');setDraft({});}}>{s.student_name} · {s.computer||'Chưa xếp máy'}</button>)}</div>
  {query&&!match.length&&<p>Không tìm thấy học sinh.</p>}
  {pupil&&<><div className="seat-preview-card seat-decorated"><SeatDecoration styles={[{...ownStyle,...draft,student_id:pupil.student_id,label:pupil.student_name}]}/><b>{pupil.computer||'Chưa xếp máy'}</b><p>{pupil.student_name} · ⭐ {pupil.earned||0} sao</p><button type="button" className="btn outline" disabled={busy||!pupil.computer} onClick={()=>{setOpen(false);onLocate(pupil.computer);}}>Tìm máy của em</button></div>
  <p className="muted">Chỉ tải ảnh em có quyền sử dụng. Ảnh được duyệt sẽ hiển thị cho người xem trang lớp; không tải ảnh riêng tư hoặc ảnh của bạn khác.</p>
@@ -74,9 +75,10 @@ export function SeatStyleTeacher({schoolId}){
  <label>Mốc avatar (tổng sao)<input type="number" min="14" max="10000" required value={avatar} onChange={e=>setAvatar(e.target.value)}/></label>
  <label>Mốc hình nền (tổng sao)<input type="number" min={Math.max(14,Number(avatar))} max="10000" required value={bg} onChange={e=>setBg(e.target.value)}/></label>
  <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Cho phép trang trí</label><button className="btn primary" disabled={busy}>Lưu điều kiện</button></form>}
+ {data&&!data.classes.length&&<p className="notice-box">Chưa có lớp thuộc quyền quản lý ở trường đang chọn. Hãy kiểm tra trường và giáo viên phụ trách lớp.</p>}
  <h4>Yêu cầu chờ duyệt</h4>
  {data?.requests.map(q=><div className="task-row" key={q.id}><div><b>{q.name} · {q.class_name}</b><small>{q.kind==='avatar'?'Avatar':'Nền'}: {isPhoto(q.choice)?'Ảnh tải lên':names[q.choice]||q.choice}</small>{isPhoto(q.choice)&&<img className={'seat-review-image '+(q.kind==='avatar'?'seat-review-avatar':'')} src={q.choice} alt={'Ảnh chờ duyệt của '+q.name}/>}</div><button className="mini-btn success" disabled={busy} onClick={()=>{if(window.confirm('Đã xác minh đúng học sinh '+q.name+' yêu cầu mẫu này?'))action('qlpm_teacher_review_seat_style',{p_id:q.id,p_approve:true});}}>Duyệt</button><button className="mini-btn danger" disabled={busy} onClick={()=>action('qlpm_teacher_review_seat_style',{p_id:q.id,p_approve:false})}>Từ chối</button></div>)}
- {!data?.requests.length&&<p className="muted">Không có yêu cầu chờ.</p>}
+ {data&&!data.requests.length&&<p className="muted">Không có yêu cầu chờ.</p>}
  <h4>Trang trí đã duyệt</h4>{data?.styles.map(s=><div className="task-row" key={s.student_id}><div><b>{s.name} · {s.class_name}</b><small>{isPhoto(s.avatar)?'Ảnh đại diện':names[s.avatar]||'Chưa có avatar'} · {isPhoto(s.background)?'Ảnh nền':names[s.background]||'Chưa có nền'}</small>{isPhoto(s.avatar)&&<SeatAvatar value={s.avatar}/>}{isPhoto(s.background)&&<img className="seat-review-image" src={s.background} alt="Hình nền đã duyệt"/>}</div><button className="mini-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Gỡ trang trí của '+s.name+'?'))action('qlpm_teacher_remove_seat_style',{p_class_id:s.class_id,p_student_id:s.student_id});}}>Gỡ</button></div>)}
  {message&&<p role="status">{message}</p>}<button className="btn outline" disabled={busy} onClick={load}>Làm mới yêu cầu</button></section>;
 }
