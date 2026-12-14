@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test tests/*.test.js",
-    "prebuild": "node scripts/course/build.mjs"
+    "postbuild": "node -e \"for(const p of ['dist/ic3-guided','dist/ic3-scenes'])require('node:fs').rmSync(p,{recursive:true,force:true})\""
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
