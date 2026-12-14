@@ -12,7 +12,7 @@ test('old student URLs redirect to registration while preserving class code',()=
 test('registration requires a PC and teacher approves through the existing registration RPC',()=>{
  const app=read('src/App.jsx');
  assert.match(app,/if\(!normalizedPC\)/);
- assert.match(app,/rpc\('ic3_submit_registration'/);
+ assert.match(app,/rpc\('qlpm_register_pc_with_birth_date'/);
  assert.match(app,/rpc\("approve_registration"/);
  assert.doesNotMatch(app,/StudentWebManagement|TeacherClassroom|qlpm_teacher_student_web_accounts|qlpm_teacher_student_web_reset_pin/);
  assert.match(read('src/ClassSettings.jsx'),/\/register\?code=/);
