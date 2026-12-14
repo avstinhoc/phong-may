@@ -4,7 +4,8 @@ import {readFileSync,existsSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 test('Legacy Student Web links redirect to PC registration',()=>{
  const main=read('src/main.jsx'),vercel=read('vercel.json');
- assert.match(main,/pathname==="\/student-web" \|\| pathname==="\/student"/);
+ assert.match(main,/pathname==="\/student-web"/);
+ assert.doesNotMatch(main,/pathname==="\/student"/);
  assert.match(main,/url\.pathname="\/register"/);
  assert.match(main,/React\.lazy/);
  assert.doesNotMatch(main,/import\("\.\/student-web\//);
