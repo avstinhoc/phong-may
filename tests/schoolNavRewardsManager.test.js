@@ -10,13 +10,13 @@ const management=read('../src/StudentRewardManagement.jsx');
 const managerStyle=read('../src/StudentRewardManagement.css');
 const teacherBoard=read('../src/TeacherSchoolLeaderboard.jsx');
 
-test('sidebar has separate leaderboard and student-specific reward and violation manager',()=>{
+test('sidebar has a leaderboard and unified records manager',()=>{
  assert.match(app,/\["leaderboard", "Bảng xếp hạng", Trophy\]/);
- assert.match(app,/\["student_rewards", "Quản lý sao & vi phạm", Star\]/);
- assert.match(app,/\["GIẢNG DẠY", \[[^\]]*"student_rewards"/);
+ assert.match(app,/\["records", "Điểm, sao & vi phạm", Star\]/);
+ assert.match(app,/\["GIẢNG DẠY", \[[^\]]*"records"/);
  assert.match(app,/\["PHÒNG MÁY", \[[^\]]*"leaderboard"/);
  assert.match(app,/page === "leaderboard" && <TeacherSchoolLeaderboard/);
- assert.match(app,/page === "student_rewards" && isTeacher && <StudentRewardManagement/);
+ assert.match(app,/page === "records" && isTeacher && <UnifiedRecords/);
  assert.match(teacherBoard,/ic3_my_school_board_code/);
  assert.match(teacherBoard,/profile\.school_id/);
  assert.match(teacherBoard,/<SchoolPortal embedded initialCode=/);
@@ -52,7 +52,7 @@ test('student reward management reuses ledger, scopes by school id and never byp
  assert.match(management,/star_event:'penalty'/);
  assert.match(management,/star_event:'recovery'/);
  assert.match(management,/record_type:kind==='point'\?'point':kind==='violation'\?'violation':'reward'/);
- assert.match(management,/Xem đầy đủ Điểm, lỗi & thưởng/);
+ assert.doesNotMatch(management,/Xem đầy đủ Điểm, lỗi & thưởng/);
  assert.match(managerStyle,/\.srm-history-scroller\{[^}]*overflow-y:auto/);
  assert.equal(isFormalViolation({record_type:'reward',star_event:'penalty',title:'Mất trật tự'}),false);
  assert.equal(isFormalViolation({record_type:'violation',title:'Không làm bài'}),true);
