@@ -1,3 +1,4 @@
+import {useSchoolSync} from './lib/schoolData';
 import React,{useEffect,useMemo,useState} from 'react';
 import {flameEffect} from './lib/stars';
 import {FlameBadge} from './FlameBadge';
@@ -28,10 +29,19 @@ export function StudentPortal({initialCode='',classOnly=false}){
   const [seatStyles,setSeatStyles]=useState(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const request=React.useRef(0);
+  useSchoolSync(Boolean(payload&&!busy),async()=>{
+    const seq=++request.current;
+    const result=await supabase.rpc('ic3_class_stars',{p_code:code});
+    if(seq!==request.current||result.error)return;
+    setStarBoard(result.data||[]);
+  });
   async function load(nextCode=code,nextSecret=secret){
+    const seq=++request.current;
     setBusy(true);setError('');
     let normalizedCode=nextCode.trim().toUpperCase();
     const resolved=await supabase.rpc('ic3_resolve_class_code',{p_code:normalizedCode});
+    if(seq!==request.current)return;
     if(resolved.error||!resolved.data){
       setPayload(null);setViolationBadges([]);setBusy(false);
       setError('Mã lớp chưa tồn tại hoặc đã ngừng đăng ký.');
@@ -39,25 +49,29 @@ export function StudentPortal({initialCode='',classOnly=false}){
     }
     normalizedCode=resolved.data;
     setCode(normalizedCode);
-    const [main,badges,stars,flames,decorations]=await Promise.all([
+    const [main,badges,stars,decorations]=await Promise.all([
       supabase.rpc('get_student_class_portal',{
         p_code:normalizedCode,p_secret:nextSecret.trim()||null}),
       supabase.rpc('get_class_violation_badges',{p_code:normalizedCode}),
        supabase.rpc('ic3_class_stars',{p_code:normalizedCode}),
-       supabase.rpc('ic3_class_flame_status',{p_code:normalizedCode}),
        supabase.rpc('qlpm_class_seat_styles',{p_code:normalizedCode})
     ]);
+    if(seq!==request.current)return;
     setBusy(false);
+    if(stars.error){setError(stars.error.message);return;}
     if(main.error){setPayload(null);setViolationBadges([]);setError(main.error.message);}
     else{setSeatStyles(decorations.error?null:decorations.data);setPayload(main.data);setViolationBadges(Array.isArray(badges.data)?badges.data:[]);
-      const flameMap=new Map((flames.data||[]).map(item=>[item.student_id,item]));
-       setStarBoard((Array.isArray(stars.data)?stars.data:[]).map(item=>({...item,...(flameMap.get(item.student_id)||{})})));}
+      setStarBoard(stars.data||[]);}
 
   }
   useEffect(()=>{if(code)load(code,'');},[]);
   const student=payload?.student;
   const scores=student?.scores?.scores||{};
-  const machines=payload?.computers||[];
+  const machines=useMemo(()=> (payload?.computers||[]).map(machine=>{
+    const occupants=starBoard.filter(s=>s.computer===machine.computer);
+    return {...machine,occupied:occupants.length,students:occupants.map(s=>s.student_name)};
+  }),[payload,starBoard]);
+  const myWallet=starBoard.find(s=>s.student_id===student?.student_id);
   const styleByStudent=new Map((seatStyles?.styles||[]).map(st=>[st.student_id,st]));
   function locatePupil(pc){if(!pc)return;setHighlight(pc);document.getElementById('seat-'+pc)?.scrollIntoView({behavior:'smooth',block:'center'});}
   // The RPC returns equal-earned students by earliest milestone reached.
@@ -87,7 +101,7 @@ export function StudentPortal({initialCode='',classOnly=false}){
     broken:machines.filter(m=>m.status==='broken'||m.status==='maintenance').length,
     occupied:machines.reduce((n,m)=>n+Number(m.occupied||0),0),
     waiting:machines.reduce((n,m)=>n+(m.cleaning||[]).filter(x=>x.status!=='done').length,0)
-  }),[payload]);
+  }),[machines]);
   return <div className={"student-portal"+(classOnly?" student-portal--class-only":"")}>
     {!classOnly&&<header className="portal-header">
       {payload?.logo?<img className="portal-logo" src={payload.logo} alt="Logo trường"/>:<div className="brand-mark">IC3</div>}
@@ -194,29 +208,25 @@ export function StudentPortal({initialCode='',classOnly=false}){
             {machines.map(c=>{const fx=fireForMachine(c);const residents=starBoard.filter(st=>st.computer===c.computer);const decorations=residents.map(st=>({...styleByStudent.get(st.student_id),student_id:st.student_id,label:st.student_name}));return <article id={'seat-'+c.computer} tabIndex={-1}
               style={fx?.style} className={'portal-pc seat-decorated '+(highlight===c.computer?'seat-found ':'')+
                 ((c.status==='broken'||c.status==='maintenance')?'pc-broken ':'')+(fx?.className||'')} key={c.computer}>
-              <div className="portal-pc-head"><b>🖥 {c.computer}</b><span className={c.status==='broken'||c.status==='maintenance'?'portal-bad':'portal-good'}>{stateLabel[c.status]||c.status}</span></div>
-              <SeatDecoration styles={decorations}/>
-              <p>{c.occupied}/{c.capacity} học sinh lớp mình</p>
-              {(() => {
-                const incident=violationBadges.find(v=>v.computer===c.computer);
-                const count=Number(incident?.violations||0);
-                return count>0?<div className="portal-violation-summary">
-                  <span className="pc-violation-badge">{count} lỗi</span>
-                  {incident?.["biên_bản"]&&<span className="incident-confirmed">Đã có biên bản</span>}
-                </div>:null;
-              })()}
-              <div className="portal-names"><strong>👩‍💻 Bạn ngồi máy:</strong>
-                {(c.students||[]).length?<div>{(()=>{
-                  const seated=starBoard.filter(st=>st.computer===c.computer);
-                  if(seated.length!==(c.students||[]).length)return c.students.map((name,i)=><span key={i}>{name}</span>);
-                  return seated.map(st=><span key={st.student_id} className="portal-pupil-pill">
-                    {st.student_name} · ⭐ {st.available} <FlameBadge wallet={st} compact/>
-                  </span>);
-                })()}</div>:<small>Chưa có bạn nào</small>}
+              <div className="seat-head">
+                <b>{c.computer}</b>
+                <span>{['broken','maintenance'].includes(c.status)?stateLabel[c.status]:residents.length?'Đang dùng':'Trống'}</span>
+                <small>{residents.length}/{c.capacity}</small>
               </div>
-              <div className="portal-cleaning">
-                <strong>🧹 Lịch vệ sinh</strong>
-                {(c.cleaning||[]).length?<ul>{c.cleaning.slice(0,3).map((l,i)=><li key={i}><b>{date(l.date)}</b> · {l.student} <span className={l.status==='done'?'done':'pending'}>{l.status==='done'?'✓ Đã làm':'Chưa làm'}</span></li>)}</ul>:<small>Chưa được phân công</small>}
+              <SeatDecoration styles={decorations}/>
+              <div className="seat-people">
+               {residents.length?residents.map(st=><div key={st.student_id} className="seat-person">
+                <span title={st.student_name}>{st.student_name}</span>
+                <b title="Sao hiện có">⭐ {st.available}</b>
+                <FlameBadge wallet={st} compact/>
+               </div>):<span>Chưa có học sinh</span>}
+              </div>
+              <div className="seat-duty">
+               {c.cleaning?.length?c.cleaning.slice(0,3).map((l,i)=>
+                <div key={i}>🧹 {date(l.date).slice(0,5)} · {l.student} {l.status==='done'?'✓':'· Chưa làm'}</div>
+               ):'Chưa phân công vệ sinh'}
+               {violationBadges.filter(v=>v.computer===c.computer&&v.violations>0).map(v=>
+                <span className="pc-violation-badge" key={v.computer}>{v.violations} lỗi {v.biên_bản?'· Đã có biên bản':''}</span>)}
               </div>
             </article>;})}
           </div>
@@ -236,6 +246,7 @@ export function StudentPortal({initialCode='',classOnly=false}){
           </select></label><button className="btn primary" disabled={busy}>Gửi giáo viên duyệt</button><output>{requestResult}</output></form>
           <section className="panel">
             <h2>🏅 Góc kết quả của {student.name}</h2>
+            {myWallet&&<p>⭐ {myWallet.available} hiện có · {myWallet.earned} đã kiếm <FlameBadge wallet={myWallet} compact/></p>}
             <p className="muted">Mã học sinh: {student.student_code||'Chưa có'}</p>
             <div className="portal-metrics"><div><small>Xếp loại</small><b>{student.scores?.classification||'Chưa có'}</b></div><div><small>Kết quả thi</small><b>{student.scores?.exam_result||'Chưa có'}</b></div><div><small>Đạt chuẩn</small><b>{student.scores?.standard_met?'Đạt':'Chưa ghi nhận'}</b></div></div>
             <h3>Điểm kiểm tra</h3>

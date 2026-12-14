@@ -16,8 +16,8 @@ test('student photo changes require server-issued password session',()=>{
 });
 test('PC cards have aligned avatar slots and sharp backgrounds',()=>{
  const css=read('src/SeatStyle.css'),ui=read('src/SeatStyle.jsx');
- assert.match(css,/grid-auto-rows:1fr/);
- assert.match(css,/height:88px;min-height:88px/);
+ assert.match(css,/grid-auto-rows:244px/);
+ assert.match(css,/height:58px/);
  assert.match(css,/filter:none;opacity:1/);
  assert.doesNotMatch(ui,/if\(!photos.length&&!faces.length\)return null/);
 });

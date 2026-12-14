@@ -1,3 +1,4 @@
+import {useSchoolSync} from './lib/schoolData';
 import React,{useEffect,useState} from 'react';
 import {supabase} from './lib/supabase';
 import {FlameBadge} from './FlameBadge';
@@ -85,18 +86,23 @@ export function SchoolPortal({initialCode='',embedded=false,rankingsOnly=false})
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [updatedAt,setUpdatedAt]=useState(null),[search,setSearch]=useState('');
  const selectedGrade=window.location.pathname.match(/^\/school\/grade\/([1-9])\/?$/)?.[1]||null;
- async function reload(nextCode=code){
+ const request=React.useRef(0);
+ useSchoolSync(Boolean(data&&!busy),()=>reload(code,true));
+ async function reload(nextCode=code,quiet=false){
+   const seq=++request.current;
    if(!nextCode.trim()){setError('Nhập mã của một lớp trong trường để xem bảng xếp hạng.');return;}
-   setBusy(true);setError('');
+   if(!quiet)setBusy(true);setError('');
    const normalized=nextCode.trim().toUpperCase();
    try{
      const {data:result,error:apiError}=await supabase.rpc('ic3_school_public_portal',{p_class_code:normalized});
+     if(seq!==request.current)return;
      if(apiError)throw apiError;
      if(!result?.school_name){setData(null);throw Error('Không tìm thấy trường từ mã lớp này. Hãy sử dụng mã lớp đang hoạt động.');}
      setData(result);setCode(normalized);setUpdatedAt(new Date());
+     if(quiet)return;
      if(!embedded)window.history.replaceState(null,'',(selectedGrade?'/school/grade/'+selectedGrade:'/school')+'?code='+encodeURIComponent(normalized)+window.location.hash);
    }catch(e){setError('Không tải được BXH: '+(e.message||String(e)));}
-   finally{setBusy(false);}
+   finally{if(seq===request.current)setBusy(false);}
  }
  useEffect(()=>{
    const initial=initialCode||new URLSearchParams(window.location.search).get('code');
@@ -106,7 +112,7 @@ export function SchoolPortal({initialCode='',embedded=false,rankingsOnly=false})
    if(!data||!window.location.hash)return;
    const id=decodeURIComponent(window.location.hash.slice(1));
    document.getElementById(id)?.scrollIntoView({block:'start'});
- },[data,selectedGrade]);
+ },[Boolean(data),selectedGrade]);
  const classes=Array.isArray(data?.classes)?data.classes:[];
  const grades=schoolGradeLevels(data||{});
  const matches=search.trim()?classes.filter(item=>String(item.class_name||'').toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'))).slice(0,8):[];

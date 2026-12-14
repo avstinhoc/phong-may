@@ -1,3 +1,4 @@
+import {currentStudents,notifySchoolChange,useSchoolSync} from './lib/schoolData';
 import {namePairs} from './lib/namePairs';
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -567,7 +568,7 @@ function useRows(table, profile, refresh, extra = {}) {
     (async () => {
       setBusy(true);
       let data=[],error=null;
-      const paged=["student_records","ic3_star_wallets","students","ic3_student_violation_totals"].includes(table);
+      const paged=["classes","computer_assignments","computers","cleaning_logs","student_records","ic3_star_wallets","students","ic3_student_violation_totals"].includes(table);
       for(let offset=0;live;offset+=500){
         let q = supabase.from(table).select("*");
         if (profile?.school_id && table !== "student_registrations") q = q.eq("school_id", profile.school_id);
@@ -998,10 +999,16 @@ function Computers({ profile, refresh, reload, ping }) {
   const students = useRows("students", profile, refresh);
   const assigned = useRows("computer_assignments", profile, refresh);
   const records = useRows("student_records", profile, refresh);
-  const classNames=[...new Set([...classes.rows.map(c=>c.class_name),...students.rows.map(s=>s.class_name)].filter(Boolean))].sort();
-  const classStudents=students.rows.filter(s=>s.class_name===className&&s.status==='active');
-  const activeClass=classes.rows.find(c=>c.class_name===className&&!c.archived_at&&c.registration_code);
-  const wallets=useRows("ic3_star_wallets",profile,refresh);
+  const roster=currentStudents(students.rows,classes.rows);
+  const classNames=[...new Set([...classes.rows.filter(c=>!c.archived_at&&!c.retired_at).map(c=>c.class_name),...roster.map(s=>s.class_name)].filter(Boolean))].sort();
+  const activeClass=classes.rows.find(c=>c.class_name===className&&!c.archived_at&&!c.retired_at);
+  const classStudents=roster.filter(s=>activeClass?s.class_id===activeClass.id:s.class_name===className);
+  const [balanceVersion,setBalanceVersion]=useState(0);
+  useSchoolSync(Boolean(profile.school_id),()=>setBalanceVersion(n=>n+1));
+  const wallets=useRows("ic3_star_wallets",profile,refresh+balanceVersion);
+  const cleaning=useRows("cleaning_logs",profile,refresh);
+  const walletById=new Map(wallets.rows.map(w=>[w.student_id,w]));
+  const studentById=new Map(classStudents.map(s=>[s.id,s]));
   const [seatStyles,setSeatStyles]=useState([]);
   const activeCode=activeClass?.registration_code;
   useEffect(()=>{let live=true;setSeatStyles([]);if(activeCode)supabase.rpc("qlpm_class_seat_styles",{p_code:activeCode}).then(({data,error})=>{if(live&&!error)setSeatStyles(data?.styles||[]);}).catch(()=>{});return()=>{live=false;};},[activeCode,refresh]);
@@ -1095,47 +1102,46 @@ function Computers({ profile, refresh, reload, ping }) {
     <div className="computer-grid">
       {[...rows].sort((a,b)=>comparePC(a.computer_code,b.computer_code)).map(c => {
         const users = classAssignments.filter(a => a.computer_id === c.id && a.active);
+        const latestCleaning=cleaning.rows.filter(l=>l.computer_id===c.id&&users.some(a=>a.student_id===l.student_id))
+          .sort((x,y)=>y.cleaning_date.localeCompare(x.cleaning_date))[0];
         const machineViolationCount=users.reduce((total,a)=>
           total+records.rows.filter(r=>r.student_id===a.student_id&&isFormalViolation(r)).length,0);
-        const machineFlame=users.map(a=>flameEffect(wallets.rows.find(w=>w.student_id===a.student_id)))
+        const machineFlame=users.map(a=>flameEffect(walletById.get(a.student_id)))
           .filter(fx=>fx.visible).sort((a,b)=>a.tier-b.tier||(['gray','cooling','active'].indexOf(a.state)-['gray','cooling','active'].indexOf(b.state))).at(-1);
         return (
           <div className={`computer-card seat-decorated ${["maintenance","broken"].includes(c.status) ? "maintenance" : users.length ? "occupied" : ""} ${machineFlame?.className||""}`}
              style={machineFlame?.style} key={c.id}>
-            <div className="pc-top">
-              <Monitor size={22} />
-              <span className={`status ${["maintenance","broken"].includes(c.status) ? "pending" : users.length ? "active" : "free"}`}>
-                {c.status === "broken" ? "Hỏng" : c.status === "maintenance" ? "Bảo trì" : users.length ? "Đang dùng" : "Trống"}
-              </span>
+            <div className="seat-head" title={c.location}>
+              <b>{c.computer_code}</b>
+              <span>{c.status==="broken"?"Hỏng":c.status==="maintenance"?"Bảo trì":users.length?"Đang dùng":"Trống"}</span>
+              <small>{users.length}/{c.capacity||2}</small>
             </div>
-            <h3>{c.computer_code}</h3>
-            <SeatDecoration styles={users.map(a=>({...styleByStudent.get(a.student_id),student_id:a.student_id,label:students.rows.find(st=>st.id===a.student_id)?.full_name||"Học sinh"}))}/>
-            <p>{c.location || "Chưa phân khu"}</p>
-            <small>Sức chứa: {users.length}/{c.capacity || 2} học sinh</small>
-            <div className="pc-users">
-              {className&&machineViolationCount>0&&<div className="pc-violation-summary">
-                <span className="pc-violation-badge">{machineViolationCount} lỗi</span>
-                {users.map(a=>{
-                  const count=records.rows.filter(r=>r.student_id===a.student_id&&isFormalViolation(r)).length;
-                  const full=students.rows.find(st=>st.id===a.student_id)?.full_name||"Học sinh";
-                  return count?<small key={a.student_id}>{full.trim().split(/\s+/).slice(-2).join(" ")}: {count} lỗi</small>:null;
-                })}
-              </div>}
-              {users.length ? users.map(a => { const wallet=wallets.rows.find(w=>w.student_id===a.student_id); return (
-                <div className="pc-user-row" key={a.id}>
-                  <span>• {(students.rows.find(s => s.id === a.student_id)?.full_name || "Học sinh").trim().split(/\s+/).slice(-2).join(" ")}
-                   {wallet&&<b> ⭐ {wallet.available} <FlameBadge wallet={wallet} compact/></b>}</span>
-                  <button className="mini-btn danger" onClick={() => release(a)}>Gỡ</button>
-                  {records.rows.filter(r=>r.student_id===a.student_id && isFormalViolation(r)).slice(-3).map(r=><small className="negative" key={r.id}>{r.title}</small>)}
-                </div>
-              )}) : <span>Chưa có học sinh</span>}
+            <SeatDecoration styles={users.map(a=>({...styleByStudent.get(a.student_id),student_id:a.student_id,label:studentById.get(a.student_id)?.full_name}))}/>
+            <div className="seat-people">
+              {users.length?users.map(a=>{
+                const wallet=walletById.get(a.student_id);
+                const name=studentById.get(a.student_id)?.full_name||"Học sinh";
+                const violations=records.rows.filter(r=>r.student_id===a.student_id&&isFormalViolation(r));
+                return <div className="seat-person" key={a.id}>
+                  <span title={name}>{name}</span>
+                  <b title="Sao hiện có">⭐ {wallet?.available??0}</b><FlameBadge wallet={wallet} compact/>
+                  {violations.length>0&&<small title={violations.map(v=>v.title).join(", ")}>{violations.length} lỗi</small>}
+                  <button className="mini-btn danger" aria-label={'Gỡ '+name} onClick={()=>release(a)}>Gỡ</button>
+                </div>;
+              }):<span>Chưa có học sinh</span>}
             </div>
+            <div className="seat-duty">
+             {latestCleaning?'🧹 '+latestCleaning.cleaning_date.split('-').reverse().slice(0,2).join('/')+' · '+studentById.get(latestCleaning.student_id)?.full_name+(latestCleaning.status==='done'?' ✓':''):'Chưa phân công vệ sinh'}
+             {machineViolationCount>0&&<span className="pc-violation-badge">{machineViolationCount} lỗi</span>}
+            </div>
+            <div className="seat-actions">
             <button className="mini-btn" disabled={!className || users.length >= Number(c.capacity || 2) || ["maintenance","broken"].includes(c.status)} onClick={() => {setAssigning(c);setChosenId("");}}>+ Gán học sinh</button>
-            <select value={c.status || "available"} onChange={e => changeStatus(c, e.target.value)}>
+            <select aria-label={"Trạng thái "+c.computer_code} value={c.status || "available"} onChange={e => changeStatus(c, e.target.value)}>
               <option value="available">Sẵn sàng</option>
               <option value="maintenance">Bảo trì</option>
               <option value="broken">Hỏng</option>
             </select>
+            </div>
           </div>
         );
       })}
@@ -1494,7 +1500,7 @@ function UnifiedRecords({profile,refresh,reload,ping}){
       <button type="button" className={"btn "+(tab==="history"?"primary":"outline")} onClick={()=>setTab("history")}>Lịch sử lớp & biên bản</button>
       <button type="button" className={"btn "+(tab==="decorations"?"primary":"outline")} onClick={()=>setTab("decorations")}>Quyền trang trí máy</button>
     </div>
-    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher schoolId={profile.school_id}/>}
+    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher key={profile.school_id} schoolId={profile.school_id}/>}
   </>;
 }
 function Records({ profile, refresh, reload, ping, historyOnly=false }) {
@@ -1560,7 +1566,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
     if(error)ping(error.message);
     else{
       ping((disorder||form.record_type==="break")?"Đã trừ sao do mất trật tự, lửa giảm 1 cấp.":form.record_type==="violation"?"Đã ghi nhận một lần vi phạm. Nếu đủ ngưỡng sẽ có biên bản nháp.":"Đã lưu ghi nhận");
-      setForm(old=>({...old,note:"",record_date:today()}));reload();
+      setForm(old=>({...old,note:"",record_date:today()}));notifySchoolChange();reload();
     }
   }
   async function changeThreshold(value){
@@ -1691,7 +1697,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
         {editHistory&&editingRecord&&<RecordCorrectionEditor key={editingRecord.id} record={editingRecord}
           students={students.rows.filter(st=>st.status==='active')}
           onCancel={()=>setEditingRecord(null)}
-          onSaved={message=>{setEditingRecord(null);ping(message);reload();}}/>}
+          onSaved={message=>{setEditingRecord(null);ping(message);notifySchoolChange();reload();}}/>}
       </div>
     </div>
     <section className="panel incident-reports-panel">
