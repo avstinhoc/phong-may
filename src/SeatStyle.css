@@ -40,7 +40,7 @@
 .seat-issued strong{user-select:all;letter-spacing:2px;font-size:19px}
 .student-portal .portal-pcs,body .computer-grid{
  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,248px),1fr));
- gap:18px;grid-auto-rows:244px;align-items:stretch
+ padding-inline:5px;box-sizing:border-box;gap:18px;grid-auto-rows:244px;align-items:stretch
 }
 .student-portal .portal-pc.seat-decorated,body .computer-card.seat-decorated{
  height:244px;min-height:0;min-width:0;display:grid;box-sizing:border-box;

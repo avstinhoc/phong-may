@@ -99,7 +99,8 @@ export function SchoolPortal({initialCode='',embedded=false,rankingsOnly=false})
      if(apiError)throw apiError;
      if(!result?.school_name){setData(null);throw Error('Không tìm thấy trường từ mã lớp này. Hãy sử dụng mã lớp đang hoạt động.');}
      setData(result);setCode(normalized);setUpdatedAt(new Date());
-     if(!quiet&&!embedded)window.history.replaceState(null,'',(selectedGrade?'/school/grade/'+selectedGrade:'/school')+'?code='+encodeURIComponent(normalized)+window.location.hash);
+     if(quiet)return;
+     if(!embedded)window.history.replaceState(null,'',(selectedGrade?'/school/grade/'+selectedGrade:'/school')+'?code='+encodeURIComponent(normalized)+window.location.hash);
    }catch(e){setError('Không tải được BXH: '+(e.message||String(e)));}
    finally{if(seq===request.current)setBusy(false);}
  }
