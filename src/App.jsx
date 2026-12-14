@@ -22,7 +22,7 @@ import { ProfileSettings } from "./ProfileSettings";
 import { properName, searchName, comparePC, compareStudentName } from "./lib/students";
 import {flameEffect,groupedHistory,isFormalViolation} from "./lib/stars";
 import {FlameBadge} from "./FlameBadge";
-import {avatars as seatAvatars, backgrounds as seatBackgrounds} from "./SeatStyle";
+import {SeatDecoration,SeatStyleTeacher} from "./SeatStyle";
 import { normalizeComputerCode,validFullName } from "./lib/registration";
 import {pendingRegistrationsForClass,nextFriendRegistration,canConfirmFlaggedName} from "./lib/studentRegistrationUI";
 import {buildIncidentReportHtml} from "./lib/incidentReportHtml";
@@ -1100,8 +1100,8 @@ function Computers({ profile, refresh, reload, ping }) {
         const machineFlame=users.map(a=>flameEffect(wallets.rows.find(w=>w.student_id===a.student_id)))
           .filter(fx=>fx.visible).sort((a,b)=>a.tier-b.tier||(['gray','cooling','active'].indexOf(a.state)-['gray','cooling','active'].indexOf(b.state))).at(-1);
         return (
-          <div className={`computer-card ${["maintenance","broken"].includes(c.status) ? "maintenance" : users.length ? "occupied" : ""} ${machineFlame?.className||""}`}
-             style={{...machineFlame?.style,...(users.length===1&&seatBackgrounds[styleByStudent.get(users[0].student_id)?.background]?{background:seatBackgrounds[styleByStudent.get(users[0].student_id)?.background]}:{})}} key={c.id}>
+          <div className={`computer-card seat-decorated ${["maintenance","broken"].includes(c.status) ? "maintenance" : users.length ? "occupied" : ""} ${machineFlame?.className||""}`}
+             style={machineFlame?.style} key={c.id}>
             <div className="pc-top">
               <Monitor size={22} />
               <span className={`status ${["maintenance","broken"].includes(c.status) ? "pending" : users.length ? "active" : "free"}`}>
@@ -1109,6 +1109,7 @@ function Computers({ profile, refresh, reload, ping }) {
               </span>
             </div>
             <h3>{c.computer_code}</h3>
+            <SeatDecoration styles={users.map(a=>({...styleByStudent.get(a.student_id),student_id:a.student_id,label:students.rows.find(st=>st.id===a.student_id)?.full_name||"Học sinh"}))}/>
             <p>{c.location || "Chưa phân khu"}</p>
             <small>Sức chứa: {users.length}/{c.capacity || 2} học sinh</small>
             <div className="pc-users">
@@ -1121,8 +1122,8 @@ function Computers({ profile, refresh, reload, ping }) {
                 })}
               </div>}
               {users.length ? users.map(a => { const wallet=wallets.rows.find(w=>w.student_id===a.student_id); return (
-                <div className="pc-user-row" key={a.id} style={seatBackgrounds[styleByStudent.get(a.student_id)?.background]?{background:seatBackgrounds[styleByStudent.get(a.student_id)?.background]}:undefined}>
-                  <span>{seatAvatars[styleByStudent.get(a.student_id)?.avatar]||"•"} {(students.rows.find(s => s.id === a.student_id)?.full_name || "Học sinh").trim().split(/\s+/).slice(-2).join(" ")}
+                <div className="pc-user-row" key={a.id}>
+                  <span>• {(students.rows.find(s => s.id === a.student_id)?.full_name || "Học sinh").trim().split(/\s+/).slice(-2).join(" ")}
                    {wallet&&<b> ⭐ {wallet.available} <FlameBadge wallet={wallet} compact/></b>}</span>
                   <button className="mini-btn danger" onClick={() => release(a)}>Gỡ</button>
                   {records.rows.filter(r=>r.student_id===a.student_id && isFormalViolation(r)).slice(-3).map(r=><small className="negative" key={r.id}>{r.title}</small>)}
@@ -1488,11 +1489,12 @@ function UnifiedRecords({profile,refresh,reload,ping}){
   const [tab,setTab]=useState("manage");
   return <>
     <SectionHead title="Điểm, sao & vi phạm" desc="Ghi nhận, chỉnh sửa, đổi quà, thống kê và biên bản tại một nơi"/>
-    <div className="toolbar">
+    <div className="toolbar unified-record-tabs">
       <button type="button" className={"btn "+(tab==="manage"?"primary":"outline")} onClick={()=>setTab("manage")}>Ghi nhận & quản lý sao</button>
       <button type="button" className={"btn "+(tab==="history"?"primary":"outline")} onClick={()=>setTab("history")}>Lịch sử lớp & biên bản</button>
+      <button type="button" className={"btn "+(tab==="decorations"?"primary":"outline")} onClick={()=>setTab("decorations")}>Quyền trang trí máy</button>
     </div>
-    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>}
+    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher schoolId={profile.school_id}/>}
   </>;
 }
 function Records({ profile, refresh, reload, ping, historyOnly=false }) {
