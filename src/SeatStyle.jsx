@@ -2,6 +2,8 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from './lib/supabase';
 import {createPortal} from 'react-dom';
 import './SeatStyle.css';
+import {searchName} from './lib/students';
+import {FlameBadge} from './FlameBadge';
 export const avatars={cat:'🐱',fox:'🦊',owl:'🦉',robot:'🤖',panda:'🐼',rocket:'🚀'};
 export const backgrounds={ocean:'linear-gradient(135deg,#d6f3ff,#a6d9f4)',sunset:'linear-gradient(135deg,#fff0dc,#ffc7ce)',forest:'linear-gradient(135deg,#e2f9df,#b0e5cf)',space:'linear-gradient(135deg,#d9d9ff,#b9c2ef)',lavender:'linear-gradient(135deg,#f7e9ff,#ddc5f4)',gold:'linear-gradient(135deg,#fff9db,#f5d28b)'};
 const names={cat:'Mèo',fox:'Cáo',owl:'Cú',robot:'Robot',panda:'Gấu trúc',rocket:'Tên lửa',ocean:'Đại dương',sunset:'Hoàng hôn',forest:'Rừng xanh',space:'Vũ trụ',lavender:'Oải hương',gold:'Ánh vàng'};
@@ -12,9 +14,9 @@ export function SeatAvatar({value,label='',size=64}){
 }
 export function SeatDecoration({styles=[]}){
  const photos=styles.map(s=>s?.background).filter(Boolean).map(photoBackground).filter(Boolean);
- const faces=styles.filter(s=>s?.avatar);
+ const faces=styles.slice(0,2);
  return <>{photos.length>0&&<div aria-hidden="true" className="seat-card-backdrop">{photos.slice(0,2).map((bg,i)=><div key={i} style={{backgroundImage:bg}}/>)}</div>}
- <div className="seat-card-faces">{faces.map((s,i)=><div className="seat-card-face" key={s.student_id||i}><SeatAvatar value={s.avatar} label={s.label}/>{faces.length>1&&<small>{s.label}</small>}</div>)}</div></>;
+ <div className="seat-card-faces">{faces.map((s,i)=><div className="seat-card-face" key={s.student_id||i}><SeatAvatar value={s.avatar} size={54} label={s.label}/></div>)}</div></>;
 }
 async function resizePhoto(file,kind){
  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Chọn ảnh JPG, PNG hoặc WebP dưới 8 MB.');
@@ -36,7 +38,7 @@ export function SeatStyleStudent({code,pupils,data,onLocate}){
  const candidate=pupils.find(s=>s.student_id===selected);
  const pupil=token?candidate:null;
  const ownStyle=pupil?data?.styles?.find(s=>s.student_id===selected):null;
- const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase();
+ const normalize=v=>searchName(v).trim();
  const match=useMemo(()=>pupils.filter(s=>normalize(s.student_name).includes(normalize(query))),[pupils,query]);
  useEffect(()=>{setSelected('');setQuery('');setMessage('');setDraft({});setOpen(false);setToken('');setPassword('');setSetupCode('');setConfirmPassword('');setSetup(false);},[code]);
  useEffect(()=>{if(!open)return;const close=e=>{if(e.key==='Escape'&&!busy)setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open,busy]);
@@ -62,7 +64,7 @@ export function SeatStyleStudent({code,pupils,data,onLocate}){
  {setup&&<button className="btn outline" type="button" disabled={busy} onClick={()=>{setSetup(false);setPassword('');setConfirmPassword('');setSetupCode('');}}>Đã có mật khẩu</button>}
  <p className="muted">Quên mật khẩu? Nhờ giáo viên cấp mã đặt lại.</p></form>}</>}
  {pupil&&<button type="button" className="btn outline" disabled={busy} onClick={logout}>Đăng xuất</button>}
- {pupil&&<><div className="seat-preview-card seat-decorated"><SeatDecoration styles={[{...ownStyle,...draft,student_id:pupil.student_id,label:pupil.student_name}]}/><b>{pupil.computer||'Chưa xếp máy'}</b><p>{pupil.student_name} · ⭐ {pupil.earned||0} sao</p><button type="button" className="btn outline" disabled={busy||!pupil.computer} onClick={()=>{setOpen(false);onLocate(pupil.computer);}}>Tìm máy của em</button></div>
+ {pupil&&<><div className="seat-preview-card seat-decorated"><SeatDecoration styles={[{...ownStyle,...draft,student_id:pupil.student_id,label:pupil.student_name}]}/><b>{pupil.computer||'Chưa xếp máy'}</b><p>{pupil.student_name} <FlameBadge wallet={pupil} compact/></p><p>⭐ {pupil.available??0} hiện có · {pupil.earned??0} đã kiếm · {pupil.earned>0?'Hạng lớp '+(pupils.findIndex(s=>s.student_id===pupil.student_id)+1):'Chưa xếp hạng'}</p><button type="button" className="btn outline" disabled={busy||!pupil.computer} onClick={()=>{setOpen(false);onLocate(pupil.computer);}}>Tìm máy của em</button></div>
  <p className="muted">Chỉ tải ảnh em có quyền sử dụng. Ảnh được duyệt sẽ hiển thị cho người xem trang lớp; không tải ảnh riêng tư hoặc ảnh của bạn khác.</p>
  {data?.enabled===false?<p>Giáo viên đã tạm khóa trang trí.</p>:!data?<p>Chưa tải được điều kiện trang trí.</p>:['avatar','background'].map(kind=>{
   const minimum=kind==='avatar'?data.avatar_min:data.background_min,unlocked=Number(pupil.earned||0)>=minimum;
@@ -78,18 +80,50 @@ export function SeatStyleTeacher({schoolId}){
  const [data,setData]=useState(null),[classId,setClassId]=useState(''),[avatar,setAvatar]=useState(40),[bg,setBg]=useState(80),[enabled,setEnabled]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [accounts,setAccounts]=useState([]),[accountQuery,setAccountQuery]=useState(''),[issued,setIssued]=useState(null);
  useEffect(()=>{let live=true;setAccounts([]);setIssued(null);setAccountQuery('');if(classId)supabase.rpc('qlpm_teacher_seat_accounts',{p_class_id:classId}).then(({data,error})=>{if(live){if(error)setMessage(error.message);else setAccounts(data||[]);}}).catch(e=>{if(live)setMessage(e.message);});return()=>{live=false;};},[classId]);
- async function issueCode(a){if(busy)return;if(a.has_password&&!window.confirm('Đặt lại mật khẩu của '+a.student_name+' và thu hồi phiên đăng nhập cũ?'))return;setBusy(true);setIssued(null);setMessage('');try{const {data,error}=await supabase.rpc('qlpm_teacher_issue_seat_code',{p_class_id:classId,p_student_id:a.student_id});if(error)throw error;setIssued({name:a.student_name,code:data});setAccounts(rows=>rows.map(row=>row.student_id===a.student_id?{...row,has_password:false,setup_pending:true}:row));}catch(e){setMessage(e.message);}finally{setBusy(false);}}
+ const [copyStatus,setCopyStatus]=useState('');
+ const term=searchName(accountQuery).trim().replace(/\s+/g,' ');
+ const matches=term?accounts.filter(a=>searchName(a.student_name).includes(term)):[];
+ async function copyCode(){
+  try{
+   await navigator.clipboard.writeText(String(issued.code));
+   setCopyStatus('Đã sao chép');
+  }catch{setCopyStatus('Hãy chọn mã và sao chép thủ công.');}
+ }
+ async function issueCode(a){if(busy)return;if(a.has_password&&!window.confirm('Đặt lại mật khẩu của '+a.student_name+' và thu hồi phiên đăng nhập cũ?'))return;setBusy(true);setIssued(null);setMessage('');try{const {data,error}=await supabase.rpc('qlpm_teacher_issue_seat_code',{p_class_id:classId,p_student_id:a.student_id});if(error)throw error;setCopyStatus('');setIssued({name:a.student_name,code:data});setAccounts(rows=>rows.map(row=>row.student_id===a.student_id?{...row,has_password:false,setup_pending:true}:row));}catch(e){setMessage(e.message);}finally{setBusy(false);}}
  async function load(){const {data,error}=await supabase.rpc('qlpm_teacher_seat_style_data',{p_school_id:schoolId});if(error){setMessage(error.message);return;}setData(data);}
  useEffect(()=>{setClassId('');setData(null);setMessage('');if(schoolId)load();},[schoolId]);
  function choose(id){setClassId(id);const c=data?.classes.find(x=>x.id===id);if(c){setAvatar(c.avatar_min);setBg(c.background_min);setEnabled(c.enabled);}}
  async function action(rpc,args){if(busy)return;setBusy(true);setMessage('');try{const {error}=await supabase.rpc(rpc,args);if(error)throw error;setMessage('Đã cập nhật.');await load();}catch(e){setMessage(e.message);}finally{setBusy(false);}}
  return <section className="panel seat-teacher"><h3>🎨 Quyền trang trí máy của học sinh</h3><p className="muted">Giáo viên xác nhận đúng học sinh trước khi duyệt. Không duyệt chỉ dựa vào tên gửi yêu cầu.</p>
- <label className="seat-field">Chọn lớp<select value={classId} onChange={e=>choose(e.target.value)}><option value="">Chọn lớp</option>{data?.classes.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+ <label className="seat-field">Chọn lớp<select disabled={busy} value={classId} onChange={e=>choose(e.target.value)}><option value="">Chọn lớp</option>{data?.classes.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
  {classId&&<form className="form-stack" onSubmit={e=>{e.preventDefault();action('qlpm_teacher_seat_style_rules',{p_class_id:classId,p_avatar_min:Number(avatar),p_background_min:Number(bg),p_enabled:enabled});}}>
  <label>Mốc avatar (tổng sao)<input type="number" min="14" max="10000" required value={avatar} onChange={e=>setAvatar(e.target.value)}/></label>
  <label>Mốc hình nền (tổng sao)<input type="number" min={Math.max(14,Number(avatar))} max="10000" required value={bg} onChange={e=>setBg(e.target.value)}/></label>
  <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Cho phép trang trí</label><button className="btn primary" disabled={busy}>Lưu điều kiện</button></form>}
- {classId&&<section className="seat-account-controls"><h4>🔐 Cấp mã thiết lập mật khẩu</h4><p className="muted">Cấp mã riêng cho đúng học sinh. Mã dùng một lần trong 24 giờ; đặt lại sẽ thu hồi phiên cũ.</p><label className="seat-field">Tìm học sinh<input type="search" value={accountQuery} onChange={e=>setAccountQuery(e.target.value)} placeholder="Nhập tên học sinh"/></label>{issued&&<div className="notice-box"><b>{issued.name}</b> · Mã thiết lập: <strong>{issued.code}</strong><p>Chỉ gửi riêng cho học sinh này.</p><button type="button" className="btn outline" onClick={()=>setIssued(null)}>Ẩn mã</button></div>}<div className="seat-account-list">{accounts.filter(a=>a.student_name.toLocaleLowerCase('vi').includes(accountQuery.toLocaleLowerCase('vi'))).map(a=><div className="task-row" key={a.student_id}><div><b>{a.student_name}</b><small>{a.has_password?'Đã đặt mật khẩu':a.setup_pending?'Đã cấp mã':'Chưa đặt mật khẩu'}</small></div><button className="btn outline" type="button" disabled={busy} onClick={()=>issueCode(a)}>{a.has_password?'Đặt lại':a.setup_pending?'Cấp mã mới':'Cấp mã'}</button></div>)}</div></section>}
+ {classId&&<section className="seat-account-controls">
+  <h4>Cấp mã thiết lập mật khẩu</h4>
+  <label className="seat-field">Tìm học sinh
+   <input type="search" value={accountQuery} disabled={busy} autoComplete="off"
+    onChange={e=>{setAccountQuery(e.target.value);setIssued(null);}}
+    placeholder="Nhập tên có dấu hoặc không dấu"/>
+  </label>
+  {term&&!issued&&<div className="seat-account-list">
+   {!matches.length&&<small>Không tìm thấy học sinh trong lớp này.</small>}
+   {matches.map(a=><div className="task-row" key={a.student_id}>
+    <b>{a.student_name}</b>
+    <button className="btn outline" type="button" disabled={busy} onClick={()=>issueCode(a)}>
+     {a.has_password?'Đặt lại mật khẩu':a.setup_pending?'Cấp mã mới':'Cấp mã'}
+    </button>
+   </div>)}
+  </div>}
+  {issued&&<div className="seat-issued">
+   <span>{issued.name} · Dùng một lần trong 24 giờ</span>
+   <strong>{issued.code}</strong>
+   <button className="mini-btn" type="button" onClick={copyCode}>Sao chép</button>
+   <button className="mini-btn" type="button" onClick={()=>setIssued(null)}>Ẩn mã</button>
+   <small role="status">{copyStatus}</small>
+  </div>}
+ </section>}
  {data&&!data.classes.length&&<p className="notice-box">Chưa có lớp thuộc quyền quản lý ở trường đang chọn. Hãy kiểm tra trường và giáo viên phụ trách lớp.</p>}
  <h4>Yêu cầu chờ duyệt</h4>
  {data?.requests.map(q=><div className="task-row" key={q.id}><div><b>{q.name} · {q.class_name}</b><small>{q.kind==='avatar'?'Avatar':'Nền'}: {isPhoto(q.choice)?'Ảnh tải lên':names[q.choice]||q.choice}</small>{isPhoto(q.choice)&&<img className={'seat-review-image '+(q.kind==='avatar'?'seat-review-avatar':'')} src={q.choice} alt={'Ảnh chờ duyệt của '+q.name}/>}</div><button className="mini-btn success" disabled={busy} onClick={()=>{if(window.confirm('Đã xác minh đúng học sinh '+q.name+' yêu cầu mẫu này?'))action('qlpm_teacher_review_seat_style',{p_id:q.id,p_approve:true});}}>Duyệt</button><button className="mini-btn danger" disabled={busy} onClick={()=>action('qlpm_teacher_review_seat_style',{p_id:q.id,p_approve:false})}>Từ chối</button></div>)}

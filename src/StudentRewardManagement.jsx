@@ -1,3 +1,4 @@
+import {allRows,currentStudents,notifySchoolChange,useSchoolSync} from './lib/schoolData';
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from './lib/supabase';
 import {FlameBadge} from './FlameBadge';
@@ -41,23 +42,26 @@ export function StudentRewardManagement({profile,refresh}){
  const [error,setError]=useState(''),[success,setSuccess]=useState('');
  const [localRefresh,setLocalRefresh]=useState(0);
  const schoolId=profile?.school_id;
+ function refreshAfterWrite(){
+  setLocalRefresh(n=>n+1);
+  notifySchoolChange();
+ }
+ useSchoolSync(Boolean(schoolId),()=>setLocalRefresh(n=>n+1));
  useEffect(()=>{
    let alive=true;
    if(!schoolId){setStudents([]);setWallets([]);setViolationTotals([]);setLoading(false);return;}
    if(!students.length)setLoading(true);
    Promise.all([
-     supabase.from('students').select('id,full_name,class_name,status').eq('school_id',schoolId).eq('status','active').order('full_name').limit(2000),
-     supabase.from('ic3_star_wallets').select('*').eq('school_id',schoolId).limit(2000),
-     supabase.from('ic3_student_violation_totals').select('student_id,violations,adjustment').eq('school_id',schoolId).limit(2000)
-   ]).then(([studentsResult,walletResult,violationsResult])=>{
+     allRows(()=>supabase.from('students').select('id,school_id,class_id,full_name,class_name,status').eq('school_id',schoolId).eq('status','active')),
+     allRows(()=>supabase.from('ic3_star_wallets').select('*').eq('school_id',schoolId),'student_id'),
+     allRows(()=>supabase.from('ic3_student_violation_totals').select('student_id,violations,adjustment').eq('school_id',schoolId),'student_id'),
+     allRows(()=>supabase.from('classes').select('id,school_id,class_name,archived_at,retired_at').eq('school_id',schoolId))
+   ]).then(([rows,balances,violations,catalog])=>{
      if(!alive)return;
      setLoading(false);
-     if(studentsResult.error||walletResult.error||violationsResult.error){
-       setError((studentsResult.error||walletResult.error||violationsResult.error).message);
-       return;
-     }
-     setStudents(studentsResult.data||[]);setWallets(walletResult.data||[]);
-     setViolationTotals(violationsResult.data||[]);
+     setStudents(currentStudents(rows,catalog));
+     setWallets(balances);
+     setViolationTotals(violations);
    }).catch(err=>{if(alive){setLoading(false);setError(err.message);}});
    return()=>{alive=false;};
  },[schoolId,refresh,localRefresh]);
@@ -169,7 +173,7 @@ export function StudentRewardManagement({profile,refresh}){
      if(err)throw err;
      setShowTotalsEditor(false);
      setSuccess('Đã cập nhật 3 chỉ số của '+student.full_name+'. BXH và số lỗi được tính lại.');
-     setLocalRefresh(n=>n+1);
+     refreshAfterWrite();
    }catch(err){setError('Không chỉnh sửa được chỉ số: '+(err?.message||String(err)));}
    finally{setTotalsBusy(false);}
  }
@@ -220,7 +224,7 @@ export function StudentRewardManagement({profile,refresh}){
        if(err)throw err;
      }
      setSuccess('Đã lưu '+types[kind].title.toLocaleLowerCase('vi')+' cho '+student.full_name+'.');
-     setNote('');setLocalRefresh(n=>n+1);
+     setNote('');refreshAfterWrite();
    }catch(err){setError('Không lưu được: '+(err?.message||String(err)));}
    finally{setBusy(false);}
  }
@@ -379,7 +383,7 @@ export function StudentRewardManagement({profile,refresh}){
          </div>
          {editing&&<RecordCorrectionEditor key={editing.id} record={editing} students={students}
            onCancel={()=>setEditing(null)}
-           onSaved={message=>{setEditing(null);setSuccess(message);setLocalRefresh(n=>n+1);}}/>}
+           onSaved={message=>{setEditing(null);setSuccess(message);refreshAfterWrite();}}/>}
        </section>
      </div>
    </>}
