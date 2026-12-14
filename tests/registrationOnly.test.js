@@ -21,3 +21,20 @@ test('learning and arcade are no longer production build entries',()=>{
  assert.doesNotMatch(read('vite.config.js'),/learning-prototype|san-sao/);
  assert.equal(JSON.parse(read('package.json')).scripts.prebuild,undefined);
 });
+
+test('birth date is required and submitted to a dedicated registration endpoint',()=>{
+ const app=read('src/App.jsx');
+ assert.match(app,/p_date_of_birth:birthDate/);
+ assert.match(app,/required type="date" min="1900-01-01"/);
+ const sql=read('docs/registration-birth-date-rollout.sql');
+ assert.match(sql,/ADD COLUMN IF NOT EXISTS date_of_birth date/);
+ assert.match(sql,/r\.date_of_birth/);
+});
+test('record management has one menu and separates account metadata refresh',()=>{
+ const app=read('src/App.jsx');
+ assert.match(app,/<UnifiedRecords profile=/);
+ assert.doesNotMatch(app,/\["student_rewards", "Quản lý sao/);
+ assert.match(app,/\[session\?\.user\?\.id, scopeRefresh\]/);
+ assert.match(read('src/RollCall.jsx'),/if\(!dirty\.current\)setRows\(normalized\)/);
+ assert.doesNotMatch(read('src/StudentRewardManagement.jsx'),/onNavigate\('records'\)/);
+});
