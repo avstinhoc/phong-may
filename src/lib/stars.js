@@ -13,10 +13,10 @@ export const starLeaderboard=(students,records)=>(students||[])
  .map((s,i)=>({...s,rank:i+1}));
 
 // Earned stars unlock higher visuals. Redemption never changes flame eligibility;
-// disciplinary penalties and inactive award days reduce effect_score in the DB.
+// disciplinary penalties and formal violations reduce effect_score in the DB.
 export const FIRE_TIERS = [
- {min:20, label:'Tia lửa vàng',color:'#f9ba37',core:'#fff5c4',size:20.0,glow:7.0},
- {min:24, label:'Lửa vàng',color:'#ffad32',core:'#fff0a0',size:20.4,glow:7.8},
+ {min:14, label:'Tia lửa vàng',color:'#f9ba37',core:'#fff5c4',size:20.0,glow:7.0},
+ {min:18, label:'Lửa vàng',color:'#ffad32',core:'#fff0a0',size:20.4,glow:7.8},
  {min:28, label:'Lửa hổ phách',color:'#ff982c',core:'#ffe18c',size:20.9,glow:8.6},
  {min:32, label:'Lửa cam nhạt',color:'#ff8428',core:'#ffdc79',size:21.4,glow:9.3},
  {min:36, label:'Lửa cam rực',color:'#ff7026',core:'#ffd172',size:21.8,glow:10.1},
@@ -43,14 +43,14 @@ export const FIRE_TIERS = [
  {min:175, label:'Lửa băng pha lê',color:'#005a9e',core:'#11c8fe',size:31.3,glow:26.5},
  {min:200, label:'Lửa cực quang',color:'#8a0bb9',core:'#04e5d1',size:31.7,glow:27.3},
 ];
-// Four-star steps from 20 to 100 let students level up about once per school day.
+// Flame starts at 14 effect stars; higher thresholds let students level up about once per school day.
 // Higher ranks take longer so the rare effects remain meaningful.
 export function flameEffect(value){
  const wallet=typeof value==='object'&&value!==null?value:{effect_score:value};
  const score=Math.max(0,Number(wallet.effect_score)||0);
  const earned=Number(wallet.earned??score)||0;
- const state=wallet.flame_state||(score>=20?'active':'off');
- if(earned<20||state==='off')return {visible:false,state:'off',tier:null,style:undefined};
+ const state=wallet.flame_state||(score>=14?'active':'off');
+ if(earned<14||score<14||state==='off')return {visible:false,state:'off',tier:null,style:undefined};
  const index=Math.max(0,FIRE_TIERS.findLastIndex(t=>score>=t.min));
  const rawTier=FIRE_TIERS[index];
  const next=FIRE_TIERS[index+1];
