@@ -135,12 +135,12 @@ test('private classroom: teacher assignment, student submission, grading and ima
     name=>tables.find(t=>t.relname===name)?.relrowsecurity),true);
  }finally{await db.close()}
 });
-test('Student no longer has Bài giảng navigation; teacher menu and notifications are independent',()=>{
+test('Retired classroom is no longer exposed in teacher navigation; legacy attachment safeguards remain',()=>{
  const student=read('src/student-web/StudentWeb.jsx'),teacher=read('src/App.jsx');
  assert.match(student,/id:'classroom',title:'Lớp học tương tác'/);
  assert.doesNotMatch(student,/id:'lessons',title:'Bài giảng'/);
- assert.match(teacher,/page === "classroom"/);
- assert.match(teacher,/qlpm_classroom_teacher_unread/);
+ assert.doesNotMatch(teacher,/page === "classroom"/);
+ assert.doesNotMatch(teacher,/qlpm_classroom_teacher_unread/);
  assert.match(read('src/student-web/StudentClassroom.jsx'),/clipboardClassroomFile/);
  assert.match(read('src/student-web/StudentClassroom.jsx'),/classroomUpload/);
  assert.match(read('src/TeacherClassroom.jsx'),/classroom-other-threads/);

@@ -22,7 +22,7 @@ const types={
 const num=value=>Number(value||0).toLocaleString('vi-VN');
 const dateLabel=value=>value?String(value).slice(0,10).split('-').reverse().join('/'):'—';
 
-export function StudentRewardManagement({profile,refresh,onNavigate}){
+export function StudentRewardManagement({profile,refresh}){
  const [students,setStudents]=useState([]),[wallets,setWallets]=useState([]);
  const [violationTotals,setViolationTotals]=useState([]),[statAudit,setStatAudit]=useState([]);
  const [showTotalsEditor,setShowTotalsEditor]=useState(false),[totalsBusy,setTotalsBusy]=useState(false);
@@ -44,7 +44,7 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
  useEffect(()=>{
    let alive=true;
    if(!schoolId){setStudents([]);setWallets([]);setViolationTotals([]);setLoading(false);return;}
-   setLoading(true);setError('');
+   if(!students.length)setLoading(true);
    Promise.all([
      supabase.from('students').select('id,full_name,class_name,status').eq('school_id',schoolId).eq('status','active').order('full_name').limit(2000),
      supabase.from('ic3_star_wallets').select('*').eq('school_id',schoolId).limit(2000),
@@ -63,8 +63,7 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
  },[schoolId,refresh,localRefresh]);
  useEffect(()=>{
    let alive=true;
-   setHistory([]);setStatAudit([]);
-   if(!schoolId||!studentId)return;
+   if(!schoolId||!studentId){setHistory([]);setStatAudit([]);return;}
    supabase.from('ic3_student_stat_audit').select('id,before_totals,after_totals,reason,changed_at')
      .eq('school_id',schoolId).eq('student_id',studentId).order('changed_at',{ascending:false}).limit(5)
      .then(({data,error})=>{if(alive){if(error)setError(error.message);else setStatAudit(data||[]);}})
@@ -82,7 +81,7 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
  useEffect(()=>{
    let alive=true;
    if(!schoolId){setRewardActivity([]);setActivityLoading(false);return;}
-   setRewardActivity([]);setActivityError('');setActivityLoading(true);
+   setActivityError('');setActivityLoading(true);
    (async()=>{
      const rows=[];
      // Read every reward/learning-point event with stable pagination. Avoid the
@@ -116,7 +115,7 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
  const displayedSummary=summaryRows.slice(0,boardLimit);
  function selectBoardStudent(row,action='award'){
    setSelectedClass(row.class_name||'');
-   setStudentId(row.id);setEditing(null);setShowTotalsEditor(false);setKind(action);
+   setStudentId(row.id);if(row.id!==studentId){setHistory([]);setStatAudit([]);}setEditing(null);setShowTotalsEditor(false);setKind(action);
    setError('');setSuccess('');
    document.getElementById('srm-student-search')?.scrollIntoView({behavior:'smooth',block:'start'});
  }
@@ -229,13 +228,12 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
    <header className="srm-header">
      <div><span className="srm-eyebrow">GIẢNG DẠY · THEO DÕI CÁ NHÂN</span>
        <h2>⭐ Quản lý sao, thưởng & vi phạm</h2>
-       <p>Tra cứu từng học sinh, ghi thưởng/phạt và xem lịch sử. Cùng dữ liệu với mục Điểm, lỗi & thưởng, không nhân đôi bản ghi.</p>
+       <p>Tra cứu từng học sinh, ghi thưởng/phạt và xem lịch sử. Dữ liệu điểm, sao và vi phạm được quản lý thống nhất.</p>
      </div>
-     <button className="btn outline" type="button" onClick={()=>onNavigate('records')}>Xem đầy đủ Điểm, lỗi & thưởng ↗</button>
    </header>
    <section className="srm-filter panel" id="srm-student-search">
      <StudentPicker key={selectedClass} students={visible} selectedId={studentId}
-       onSelect={id=>{setStudentId(id);setEditing(null);setShowTotalsEditor(false);setError('');setSuccess('');}}
+       onSelect={id=>{if(id!==studentId){setHistory([]);setStatAudit([]);}setStudentId(id);setEditing(null);setShowTotalsEditor(false);setError('');setSuccess('');}}
        label="🔎 Tìm & chọn học sinh" placeholder="Nhập tên rồi chọn đúng học sinh trong danh sách…"
        disabled={loading||busy}/>
      <label>🏫 Lọc theo lớp
@@ -422,8 +420,8 @@ export function StudentRewardManagement({profile,refresh,onNavigate}){
              <td>{row.class_name||'—'}</td>
              <td><strong className="srm-summary-stars">{num(row.available)}</strong></td>
              <td><strong className="srm-summary-earned">{num(row.earned)}</strong></td>
-             <td>{activityLoading||activityError?'—':num(row.learningPoints)}</td>
-             <td>{activityLoading||activityError?'—':num(row.awardEvents)}</td>
+             <td>{activityError?'—':num(row.learningPoints)}</td>
+             <td>{activityError?'—':num(row.awardEvents)}</td>
              <td><div className="srm-class-summary-actions">
                <button type="button" className="srm-summary-select" onClick={()=>selectBoardStudent(row)}>Xem hồ sơ</button>
                <button type="button" className="srm-summary-redeem" disabled={row.available<2}

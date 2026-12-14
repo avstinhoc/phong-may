@@ -9,8 +9,6 @@ import { StudentEvaluation } from "./StudentEvaluation";
 import { StudentPortal } from "./StudentPortal";
 import { SchoolPortal } from "./SchoolPortal";
 import { TeacherSchoolLeaderboard } from "./TeacherSchoolLeaderboard";
-import StudentWebManagement from "./StudentWebManagement";
-import TeacherClassroom from "./TeacherClassroom";
 import { StudentRewardManagement } from "./StudentRewardManagement";
 import { StudentPicker } from "./StudentPicker";
 import { RecordCorrectionEditor } from "./RecordCorrectionEditor";
@@ -51,11 +49,8 @@ const nav = [
   ["computers", "Phòng máy", Monitor],
   ["attendance", "Lịch dạy giáo viên", CalendarDays],
   ["rollcall", "Điểm danh học sinh", UserCheck],
-  ["records", "Điểm, lỗi & thưởng", ClipboardList],
-  ["student_rewards", "Quản lý sao & vi phạm", Star],
+  ["records", "Điểm, sao & vi phạm", Star],
   ["leaderboard", "Bảng xếp hạng", Trophy],
-  ["student_web", "Quản lý Student Web", Monitor],
-  ["classroom", "Lớp học tương tác", MessageCircle],
   ["cleaning", "Vệ sinh máy", ClipboardCheck],
   ["finance", "Chấm công & tiền công", Clock3],
   ["evaluation", "Đánh giá học sinh", Sparkles],
@@ -92,49 +87,22 @@ function App() {
   const [profileError, setProfileError] = useState("");
   const school = schools.find(s => s.id === schoolId);
   const profile = account ? {...account, school_id: school?.id || null, school_name: school?.name || "", school_logo:school?.logo_data||null} : null;
-  const [page, setPage] = useState(()=>{
+  const [page, setPageRaw] = useState(()=>{
     try{
-     if(new URLSearchParams(window.location.search).has('classroom'))return 'classroom';
-     const saved=sessionStorage.getItem('qlpm.page');return nav.some(x=>x[0]===saved)?saved:'dashboard';}
+     const saved=sessionStorage.getItem('qlpm.page');return saved==='student_rewards'?'records':nav.some(x=>x[0]===saved)?saved:'dashboard';}
     catch{return 'dashboard';}
   });
+  const setPage=id=>setPageRaw(id==="student_rewards"?"records":id);
+  const [scopeRefresh,setScopeRefresh]=useState(0);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [authMode, setAuthMode] = useState("login");
   const [mobileNav, setMobileNav] = useState(false);
   const [manualRefresh,setManualRefresh]=useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [classroomUnread,setClassroomUnread]=useState(0);
-  const [classroomToast,setClassroomToast]=useState('');
-  const classroomLast=useRef(null);
-  useEffect(()=>{
-    if(!session?.user||!schoolId||!supabase){setClassroomUnread(0);classroomLast.current=null;return;}
-    let live=true;
-    const check=async()=>{
-      if(document.hidden)return;
-      const {data,error}=await supabase.rpc('qlpm_classroom_teacher_unread',{p_school_id:schoolId});
-      if(error||!live)return;
-      const next=Number(data||0);
-      if(classroomLast.current!==null&&next>classroomLast.current){
-        setClassroomToast('Có tin nhắn mới từ học sinh!');
-      }
-      classroomLast.current=next;setClassroomUnread(next);
-    };
-    void check();
-    const timer=window.setInterval(check,18000);
-    return()=>{live=false;window.clearInterval(timer)}
-  },[session?.user?.id,schoolId]);
   useEffect(()=>{
     try{sessionStorage.setItem('qlpm.page',page);sessionStorage.setItem('qlpm.schoolId',schoolId);}catch{}
   },[page,schoolId]);
-  // No reload to dashboard; refresh active data upon focus and once per visible minute.
-  useEffect(()=>{
-    const onFocus=()=>{if(!document.hidden)setRefresh(v=>v+1);};
-    window.addEventListener('focus',onFocus);
-    document.addEventListener('visibilitychange',onFocus);
-    const timer=window.setInterval(()=>{if(!document.hidden)setRefresh(v=>v+1);},60000);
-    return()=>{window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus);window.clearInterval(timer);};
-  },[]);
 
   useEffect(()=>{
     const oauthError=e=>setProfileError('Google Windows: '+(e.detail?.message||'Không thể hoàn tất đăng nhập.'));
@@ -202,13 +170,15 @@ function App() {
     }
     loadProfile();
     return () => { live = false; };
-  }, [session, refresh]);
+  }, [session?.user?.id, scopeRefresh]);
 
   const ping = msg => {
     setNotice(msg);
     setTimeout(() => setNotice(""), 3500);
   };
-  const reload = () => {setRefresh(v => v + 1);setManualRefresh(v => v + 1);};
+  const reload = () => setRefresh(v => v + 1);
+  const reloadScope = () => {reload();setScopeRefresh(v=>v+1);};
+  const manualReload = () => {reloadScope();setManualRefresh(v=>v+1);};
   const signOut = async () => {
     await supabase.auth.signOut();
     try{sessionStorage.removeItem('qlpm.page');sessionStorage.removeItem('qlpm.schoolId');}catch{}
@@ -235,7 +205,7 @@ function App() {
   }
   const isTeacher = profile?.is_active && ["admin", "teacher", "staff"].includes(profile?.role);
   if (!profile || !isTeacher || profileError) {
-    return <div className="auth-wrap"><div className="auth-card"><h1>{profile?.is_active === false ? "Tài khoản đã bị khóa" : "Tài khoản đang chờ cấp quyền"}</h1><p>{profileError || "Admin cần duyệt tài khoản giáo viên. Bạn không cần đăng ký lại."}</p><button className="btn primary" onClick={reload}>Kiểm tra lại</button> <button className="btn outline" onClick={signOut}>Đăng xuất</button></div></div>;
+    return <div className="auth-wrap"><div className="auth-card"><h1>{profile?.is_active === false ? "Tài khoản đã bị khóa" : "Tài khoản đang chờ cấp quyền"}</h1><p>{profileError || "Admin cần duyệt tài khoản giáo viên. Bạn không cần đăng ký lại."}</p><button className="btn primary" onClick={reloadScope}>Kiểm tra lại</button> <button className="btn outline" onClick={signOut}>Đăng xuất</button></div></div>;
   }
 
   return (
@@ -265,13 +235,12 @@ function App() {
            </select>
         </div>
         <nav className="nav-scroll" aria-label="Menu chính">
-          {[["GIẢNG DẠY", ["dashboard", "attendance", "rollcall", "roster", "records", "student_rewards", "evaluation"]],
+          {[["GIẢNG DẠY", ["dashboard", "attendance", "rollcall", "roster", "records", "evaluation"]],
             ["PHÒNG MÁY", ["computers", "students", "settings", "leaderboard", "cleaning"]],
-            ["ỨNG DỤNG HỌC SINH", ["student_web", "classroom"]],
             ["QUẢN LÝ", ["workplaces", "schools", "finance", "reports", "accounts"]]].map(([group, ids]) => <React.Fragment key={group}>
             <div className="nav-label">{group}</div>
             <ChevronRight size={17} className="profile-chevron"/>
-            {ids.map(id => nav.find(n => n[0] === id)).filter(([id]) => id!=="accounts" || profile.role === "admin").map(([id,label,Icon]) => <button key={id} className={`nav-item ${page === id ? "active" : ""}`} onClick={()=>{setPage(id);setMobileNav(false);if(id==='classroom')setClassroomToast('');}}><Icon size={18}/>{label}{id==="classroom"&&classroomUnread>0&&<span className="classroom-global-badge">{classroomUnread>99?"99+":classroomUnread}</span>}</button>)}
+            {ids.map(id => nav.find(n => n[0] === id)).filter(([id]) => id!=="accounts" || profile.role === "admin").map(([id,label,Icon]) => <button key={id} className={`nav-item ${page === id ? "active" : ""}`} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/>{label}</button>)}
           </React.Fragment>)}
         </nav>
         <div className="sidebar-bottom">
@@ -295,27 +264,24 @@ function App() {
           </div>
           <div className="top-actions"><button className="btn" onClick={signOut}><LogOut size={16}/>Đăng xuất</button>
             <span className="role-pill">{profile.role === "admin" ? "ADMIN" : profile.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</span>
-            <button className="icon-btn" title="Làm mới mục hiện tại và giữ nguyên trang" onClick={reload}><RefreshCw size={18} /></button>
+            <button className="icon-btn" title="Làm mới mục hiện tại và giữ nguyên trang" onClick={manualReload}><RefreshCw size={18} /></button>
             <button type="button" className="avatar avatar-action" onClick={()=>setPage('personal')} title="Cá nhân">{profile.avatar_data?<img src={profile.avatar_data} alt="Ảnh đại diện"/>:(profile.full_name || "U").slice(0, 1).toUpperCase()}</button>
           </div>
         </header>
 
         {notice && <div className="toast"><CheckCircle2 size={17} />{notice}</div>}
-        {classroomToast&&page!=='classroom'&&<button className="classroom-global-toast"
-          onClick={()=>{setPage('classroom');setClassroomToast('')}}><Bell size={18}/>
-          {classroomToast} · Xem ngay</button>}
 
         <div className="content" key={(["workplaces","schools","settings","finance","reports","accounts","personal"].includes(page)?page:schoolId)+':'+page}>
           {page === "schools" && <SchoolManager
             schools={schools} workplaces={workplaces} workplaceSchools={workplaceSchools} role={profile.role}
-            onCreated={id => {setSchoolId(id); reload();}}
-            onChanged={deletedId => {if(deletedId === schoolId) setSchoolId(""); reload();}} ping={ping} />}
+            onCreated={id => {setSchoolId(id); reloadScope();}}
+            onChanged={deletedId => {if(deletedId === schoolId) setSchoolId(""); reloadScope();}} ping={ping} />}
           {page==="workplaces"&&<WorkplaceManager profile={profile} schools={schools} workplaces={workplaces}
-            links={workplaceSchools} onChanged={reload} ping={ping}
+            links={workplaceSchools} onChanged={reloadScope} ping={ping}
             onGoSchools={()=>setPage("schools")}/>}
           {page === "accounts" && profile.role === "admin" && <Accounts refresh={refresh} profile={profile} />}
-          {page === "personal" && <ProfileSettings refresh={refresh} key={profile.id} profile={profile} email={session.user.email} reload={reload} ping={ping}/>}
-          {page === "settings" && <ClassSettings refresh={refresh} profile={profile} ping={ping} schools={schools} onChanged={reload} />}
+          {page === "personal" && <ProfileSettings refresh={refresh} key={profile.id} profile={profile} email={session.user.email} reload={reloadScope} ping={ping}/>}
+          {page === "settings" && <ClassSettings refresh={refresh} profile={profile} ping={ping} schools={schools} onChanged={reloadScope} />}
           {page === "finance" && <TeacherPayroll profile={profile} refresh={refresh} ping={ping} schools={schools} workplaces={workplaces} workplaceLinks={workplaceSchools} />}
           {page === "reports" && <ReportsCenter profile={profile} refresh={refresh} ping={ping} schools={schools} />}
           {!schoolId && !["workplaces","schools","settings","finance","reports","accounts","personal"].includes(page) && <div className="notice-box">Thêm trường đầu tiên để bắt đầu quản lý học sinh và lịch dạy.</div>}
@@ -325,12 +291,9 @@ function App() {
           {page === "students" && isTeacher && <Students profile={profile} refresh={refresh} reload={reload} ping={ping} navigate={setPage} />}
           {page === "computers" && <Computers profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           {page === "rollcall" && isTeacher && <RollCallView profile={profile} refresh={refresh} reload={reload} ping={ping} focusDate={calendarDate} setFocusDate={setCalendarDate} />}
-          {page === "attendance" && isTeacher && <Attendance profile={profile} refresh={refresh} reload={reload} ping={ping} focusDate={calendarDate} setFocusDate={setCalendarDate} onImported={async(date,name)=>{setCalendarDate(date);const {data,error}=await supabase.rpc("create_my_school",{school_name:name});if(!error)setSchoolId(data);reload();}} />}
-          {page === "records" && isTeacher && <Records profile={profile} refresh={refresh} reload={reload} ping={ping} />}
-          {page === "student_rewards" && isTeacher && <StudentRewardManagement profile={profile} refresh={refresh} onNavigate={setPage} />}
+          {page === "attendance" && isTeacher && <Attendance profile={profile} refresh={refresh} reload={reload} ping={ping} focusDate={calendarDate} setFocusDate={setCalendarDate} onImported={async(date,name)=>{setCalendarDate(date);const {data,error}=await supabase.rpc("create_my_school",{school_name:name});if(!error)setSchoolId(data);reloadScope();}} />}
+          {page === "records" && isTeacher && <UnifiedRecords profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           {page === "leaderboard" && <TeacherSchoolLeaderboard profile={profile} refresh={refresh} onNavigate={setPage} />}
-          {page === "student_web" && isTeacher && <StudentWebManagement profile={profile} onNavigate={setPage} />}
-          {page === "classroom" && isTeacher && <TeacherClassroom profile={profile} />}
           {page === "cleaning" && isTeacher && <Cleaning profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           {page === "evaluation" && <StudentEvaluation profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           </>}
@@ -481,7 +444,7 @@ function PublicStudentRegister({ ping }) {
   const [name,setName]=useState("");
   const [gender,setGender]=useState("");
   const [computer,setComputer]=useState("");
-  const [note,setNote]=useState("");
+  const [birthDate,setBirthDate]=useState("");
   const [done,setDone]=useState(false);
   const [doneMessage,setDoneMessage]=useState("");
   const [doneStatus,setDoneStatus]=useState("");
@@ -503,16 +466,17 @@ function PublicStudentRegister({ ping }) {
       return;
     }
     const normalizedPC=normalizeComputerCode(computer);
-    if(normalizedPC===null){
-      setNotice("Số máy chưa đúng. Nhập 21, pc 21, PC021 đều được hiểu là PC21.");
+    if(!normalizedPC){
+      setNotice("Vui lòng nhập số máy hợp lệ. Nhập 21, pc 21, PC021 đều được hiểu là PC21.");
       return;
     }
+    if(!birthDate||birthDate>today()||birthDate<'1900-01-01'){setNotice('Vui lòng nhập ngày sinh hợp lệ.');return;}
     setBusy(true);setNotice("");
     try{
-      const {data,error}=await supabase.rpc('ic3_submit_registration',{
+      const {data,error}=await supabase.rpc('qlpm_register_pc_with_birth_date',{
         p_code:code.trim().toUpperCase(),
         p_full_name:properName(name),p_gender:gender,
-        p_computer:normalizedPC||null,p_note:note.trim().slice(0,500)
+        p_computer:normalizedPC,p_date_of_birth:birthDate
       });
       if(error)throw error;
       if(data?.code)setCode(data.code);
@@ -529,23 +493,22 @@ function PublicStudentRegister({ ping }) {
   function addFriend(){
     const next=nextFriendRegistration({code});
     setCode(next.code);setName(next.name);setGender(next.gender);
-    setComputer(next.computer);setNote(next.note);
+    setComputer(next.computer);setBirthDate("");
     setFriendFormKey(n=>n+1);
     setNotice("");setDone(false);setDoneMessage("");setDoneStatus("");
   }
   return <div className="auth-wrap student-register-wrap">
     <div className="auth-card student-register-card">
-      <div className="auth-logo"><div className="brand-mark large">IC3</div><span>STUDENT REGISTRATION</span></div>
+      <div className="auth-logo"><div className="brand-mark large">PC</div><span>ĐĂNG KÝ PHÒNG MÁY</span></div>
       {done ? <>
         <h1>{doneStatus==='approved'?"Đăng ký thành công!":"Đã gửi đăng ký!"}</h1>
         <p className="muted" role="status">{doneMessage}</p>
         <div className="registration-success-actions">
-          <a className="btn outline full" href={'/student?code='+encodeURIComponent(code)}>Về trang chủ lớp của mình</a>
           <button type="button" className="btn primary full" onClick={addFriend}>Thêm bạn tiếp theo</button>
         </div>
-        <small className="muted">Thêm bạn sẽ giữ mã lớp, nhưng làm mới tên, giới tính, ghi chú và <b>số máy mong muốn</b>. Bạn có thể chọn máy khác cho từng bạn.</small>
+        <small className="muted">Thêm bạn sẽ giữ mã lớp, nhưng làm mới tên, giới tính, ngày sinh và <b>số máy mong muốn</b>. Bạn có thể chọn máy khác cho từng bạn.</small>
       </> : <>
-        <h1>Đăng ký học sinh IC3 GS6</h1>
+        <h1>Đăng ký máy tính</h1>
         <p className="muted">Nhập <strong>họ và tên thật có dấu</strong>, không dùng biệt danh hoặc tên đùa.</p>
         {notice&&<div className="notice-box registration-warning" role="alert">{notice}</div>}
         <form key={friendFormKey} className="form-stack" onSubmit={submit}>
@@ -568,9 +531,9 @@ function PublicStudentRegister({ ping }) {
               <option value="Khác">Khác</option>
             </select>
           </label>
-          <label>Số máy mong muốn (có thể đổi cho từng bạn)
+          <label>Số máy đăng ký
             <div className="registration-pc-edit">
-              <input key={'pc-'+friendFormKey} value={computer} inputMode="text" maxLength={10} autoComplete="off"
+              <input key={'pc-'+friendFormKey} required value={computer} inputMode="text" maxLength={10} autoComplete="off"
                 aria-label="Số máy mong muốn cho học sinh đang đăng ký"
                 onChange={e=>setComputer(e.target.value)}
                 onBlur={()=>{const v=normalizeComputerCode(computer);if(v!==null)setComputer(v);}}
@@ -579,12 +542,12 @@ function PublicStudentRegister({ ping }) {
                 aria-label="Xóa số máy để chọn số khác">Đổi máy</button>}
             </div>
           </label>
-          <small className="muted">Các cách nhập như 21, pc 21 hoặc PC021 đều nhận là PC21. Có thể bỏ trống nếu chưa chọn máy.</small>
-          <label>Ghi chú (không bắt buộc)
-            <textarea value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/>
+          <small className="muted">Các cách nhập như 21, pc 21 hoặc PC021 đều nhận là PC21.</small>
+          <label>Ngày sinh
+            <input required type="date" min="1900-01-01" max={today()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/>
           </label>
-          <button className="btn primary full" disabled={busy||!gender||!code.trim()}>
-            {busy?"Đang gửi…":"Gửi đăng ký"}
+          <button className="btn primary full" disabled={busy||!gender||!code.trim()||!computer.trim()||!birthDate}>
+            {busy?"Đang gửi…":"Đăng ký máy"}
           </button>
         </form>
       </>}
@@ -721,17 +684,6 @@ function Students({ profile, refresh, reload, ping, navigate }) {
   const { rows, busy } = useRows("students", profile, refresh);
   const registrations = useRows("student_registrations", profile, refresh);
   const schoolClasses = useRows("classes", profile, refresh);
-  const [webAccounts,setWebAccounts]=useState([]);
-  useEffect(()=>{
-    let active=true;
-    if(!profile?.school_id)return;
-    supabase.rpc("qlpm_teacher_student_web_accounts",{p_school_id:profile.school_id})
-      .then(({data,error})=>{if(active)setWebAccounts(!error&&Array.isArray(data)?data:[]);})
-      .catch(()=>{if(active)setWebAccounts([]);});
-    return()=>{active=false;};
-  },[profile?.school_id,refresh]);
-  const webForStudent=id=>webAccounts.find(a=>a.student_id===id);
-  const webForRegistration=id=>webAccounts.find(a=>a.registration_id===id);
   const [approvalBusy,setApprovalBusy]=useState(null);
   const [pendingClassFilter,setPendingClassFilter]=useState("");
   const [reviewBusy,setReviewBusy]=useState(null);
@@ -740,8 +692,6 @@ function Students({ profile, refresh, reload, ping, navigate }) {
   const [approvedClassFilter,setApprovedClassFilter]=useState("");
   const [nameEditing,setNameEditing]=useState(null);
   const [nameBusy,setNameBusy]=useState(false);
-  const [pinEditing,setPinEditing]=useState(null);
-  const [pinBusy,setPinBusy]=useState(false);
   const [form, setForm] = useState({
     full_name: "", class_name: "", school_name: profile.school_name || "",
     student_code: "", phone: "", date_of_birth:"", status: "active"
@@ -821,35 +771,8 @@ function Students({ profile, refresh, reload, ping, navigate }) {
     else { ping("Đã xóa hồ sơ"); reload(); }
   }
 
-  async function resetStudentPin(e) {
-    e.preventDefault();
-    if (!pinEditing || pinBusy) return;
-    if (!/^\d{6}$/.test(pinEditing.pin) || /^(.)\1{5}$/.test(pinEditing.pin)) {
-      ping("PIN mới phải có 6 chữ số và không được lặp lại một số duy nhất."); return;
-    }
-    if (pinEditing.pin!==pinEditing.confirm) {
-      ping("Hai lần nhập PIN mới chưa trùng nhau."); return;
-    }
-    if (!window.confirm("Đặt lại PIN cho "+pinEditing.name+"? PIN cũ và toàn bộ phiên đăng nhập trước đó sẽ hết hiệu lực.")) return;
-    setPinBusy(true);
-    try {
-      const {data,error}=await supabase.rpc("qlpm_teacher_student_web_reset_pin",{
-        p_student_id:pinEditing.id,p_new_pin:pinEditing.pin
-      });
-      if(error) throw error;
-      if(data!==true)throw Error("Máy chủ chưa xác nhận thay đổi PIN.");
-      setPinEditing(null);
-      ping("Đã đặt lại PIN. Hãy giao PIN mới trực tiếp cho học sinh.");
-      reload();
-    } catch(err) {
-      ping("Không đổi được PIN: "+(err?.message||String(err)));
-    } finally {
-      setPinBusy(false);
-    }
-  }
-
   async function approveRegistration(r) {
-    const {error}=await supabase.rpc("qlpm_teacher_student_web_approve",{p_registration_id:r.id});
+    const {error}=await supabase.rpc("approve_registration",{registration_id:r.id});
     if(error) ping(error.message); else {ping("Đã duyệt học sinh và gán máy đăng ký");reload();}
   }
 
@@ -915,7 +838,6 @@ function Students({ profile, refresh, reload, ping, navigate }) {
       title="Quản lý học sinh"
       desc="Hồ sơ học sinh theo trường, lớp và trạng thái duyệt"
       action={<>
-        <a className="btn outline" href="/student-web" target="_blank" rel="noopener noreferrer">Mở Student Web</a>
         <button className="btn outline" onClick={()=>navigate("settings")}>Mở trang đăng ký</button>
         <button className="btn primary" onClick={() => setShow(true)}><Plus size={17} />Thêm học sinh</button>
       </>}
@@ -961,7 +883,7 @@ function Students({ profile, refresh, reload, ping, navigate }) {
           <div>
             <b>{r.full_name}</b>
             <small>Mã lớp: {r.registration_code} · Máy mong muốn: {r.computer_code||"Chưa chọn"}</small>
-            <small>Tên đăng nhập: <b>{webForRegistration(r.id)?.username||"—"}</b> · Mã PIN: {webForRegistration(r.id)?"Đã tạo (ẩn)":"—"}</small>
+            {r.date_of_birth&&<small>Ngày sinh: {dateText(r.date_of_birth)}</small>}
             {r.review_note&&<small className="negative">Cần kiểm tra: {r.review_note}</small>}
           </div>
           <button className="mini-btn success" onClick={() => approveRegistration(r)}>Duyệt</button>
@@ -1018,7 +940,7 @@ function Students({ profile, refresh, reload, ping, navigate }) {
     <div className="panel table-panel">
       <div className="table-wrap">
         <table>
-          <thead><tr><th>STT</th><th>HỌC SINH (A–Z THEO TÊN)</th><th>GIỚI TÍNH</th><th>LỚP</th><th>TRƯỜNG</th><th>TÊN ĐĂNG NHẬP</th><th>MÃ PIN</th><th>THAO TÁC</th></tr></thead>
+          <thead><tr><th>STT</th><th>HỌC SINH (A–Z THEO TÊN)</th><th>GIỚI TÍNH</th><th>LỚP</th><th>TRƯỜNG</th><th>THAO TÁC</th></tr></thead>
           <tbody>
             {filtered.map((s,index) => (
               <tr key={s.id}>
@@ -1028,15 +950,6 @@ function Students({ profile, refresh, reload, ping, navigate }) {
                 <td>{s.gender||"—"}</td>
                 <td>{s.class_name || "—"}</td>
                 <td>{s.school_name || "—"}</td>
-                <td>{webForStudent(s.id)?.username||"—"}</td>
-                <td>
-                  {webForStudent(s.id)?<>
-                    <small>Đã đặt · Ẩn bảo mật</small>
-                    <button type="button" className="mini-btn"
-                      onClick={()=>setPinEditing({id:s.id,name:s.full_name,pin:"",confirm:""})}
-                      title="Không thể xem PIN cũ, chỉ đặt lại PIN mới">Đặt lại PIN</button>
-                  </>:"—"}
-                </td>
                 <td className="actions">
                   {s.status === "pending" && <button className="mini-btn success" onClick={() => approve(s)}>Duyệt</button>}
                   <button className="mini-btn" onClick={()=>setNameEditing({id:s.id,full_name:s.full_name})}>Sửa tên</button>
@@ -1050,25 +963,6 @@ function Students({ profile, refresh, reload, ping, navigate }) {
       </div>
     </div>
 
-    {pinEditing&&<Modal title={"Đặt lại PIN Student Web · "+pinEditing.name} onClose={()=>!pinBusy&&setPinEditing(null)}>
-      <form className="form-stack" onSubmit={resetStudentPin}>
-        <p className="muted">Không thể xem lại PIN học sinh đã tự đặt. Giáo viên chủ lớp có thể tạo mã mới và giao riêng cho học sinh.</p>
-        <label>PIN mới (6 số)
-          <input type="password" inputMode="numeric" autoComplete="new-password" required
-            value={pinEditing.pin} maxLength={6} pattern="[0-9]{6}"
-            onChange={e=>setPinEditing(v=>({...v,pin:e.target.value.replace(/\D/g,"").slice(0,6)}))}/>
-        </label>
-        <label>Nhập lại PIN mới
-          <input type="password" inputMode="numeric" autoComplete="new-password" required
-            value={pinEditing.confirm} maxLength={6} pattern="[0-9]{6}"
-            onChange={e=>setPinEditing(v=>({...v,confirm:e.target.value.replace(/\D/g,"").slice(0,6)}))}/>
-        </label>
-        <p className="muted">Đặt lại sẽ vô hiệu hóa mã PIN cũ và các phiên đăng nhập trước. Chỉ giao mã mới trực tiếp cho học sinh, không đưa lên bảng xếp hạng hoặc file Excel.</p>
-        <button type="submit" className="btn primary full" disabled={pinBusy||pinEditing.pin.length!==6||pinEditing.confirm!==pinEditing.pin}>
-          {pinBusy?"Đang cập nhật...":"Xác nhận đặt lại PIN"}
-        </button>
-      </form>
-    </Modal>}
 
     {nameEditing&&<Modal title="Sửa họ và tên học sinh" onClose={()=>setNameEditing(null)}>
        <form className="form-stack" onSubmit={saveName}>
@@ -1253,12 +1147,12 @@ function Computers({ profile, refresh, reload, ping }) {
 }
 
 function RollCallView({profile,refresh,reload,ping,focusDate,setFocusDate}){
-  const {rows,error}=useRows("class_sessions",profile,refresh);
+  const {rows,error,busy}=useRows("class_sessions",profile,refresh);
   const [selectedLessonId,setSelectedLessonId]=useState("");
   const myLessons=useMemo(()=>ownTeachingLessons(rows,profile.id),[rows,profile.id]);
   useEffect(()=>{
-    if(selectedLessonId&&!myLessons.some(s=>s.id===selectedLessonId))setSelectedLessonId("");
-  },[selectedLessonId,myLessons]);
+    if(!busy&&!error&&selectedLessonId&&!myLessons.some(s=>s.id===selectedLessonId))setSelectedLessonId("");
+  },[selectedLessonId,myLessons,busy,error]);
   async function toggleLessonHoliday(lesson){
     const next=!lesson.is_cancelled;
     const reason=next?window.prompt('Lý do nghỉ tiết/buổi (ví dụ: Nghỉ lễ 20/11):','Nghỉ lễ / không dạy'):'';
@@ -1286,7 +1180,7 @@ function RollCallView({profile,refresh,reload,ping,focusDate,setFocusDate}){
       selectedLessonId={selectedLessonId} onLessonSelect={selectLesson}
       onToggleCancellation={toggleLessonHoliday}/>
     <RollCall profile={profile} sessions={myLessons} selectedSessionId={selectedLessonId}
-      refresh={refresh} onSaved={reload} ping={ping}/>
+      refresh={refresh} ping={ping}/>
     {error&&<p role="alert" className="notice-box">{error}</p>}
   </>;
 }
@@ -1584,7 +1478,18 @@ function Attendance({ profile, refresh, reload, ping, focusDate, setFocusDate, o
   </>;
 }
 
-function Records({ profile, refresh, reload, ping }) {
+function UnifiedRecords({profile,refresh,reload,ping}){
+  const [tab,setTab]=useState("manage");
+  return <>
+    <SectionHead title="Điểm, sao & vi phạm" desc="Ghi nhận, chỉnh sửa, đổi quà, thống kê và biên bản tại một nơi"/>
+    <div className="toolbar">
+      <button type="button" className={"btn "+(tab==="manage"?"primary":"outline")} onClick={()=>setTab("manage")}>Ghi nhận & quản lý sao</button>
+      <button type="button" className={"btn "+(tab==="history"?"primary":"outline")} onClick={()=>setTab("history")}>Lịch sử lớp & biên bản</button>
+    </div>
+    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>}
+  </>;
+}
+function Records({ profile, refresh, reload, ping, historyOnly=false }) {
   const students=useRows("students",profile,refresh);
   const records=useRows("student_records",profile,refresh);
   const violationTotals=useRows("ic3_student_violation_totals",profile,refresh);
@@ -1693,7 +1598,7 @@ function Records({ profile, refresh, reload, ping }) {
     else w.addEventListener('load',run,{once:true});
   }
   return <>
-    <SectionHead title="Điểm, lỗi & thưởng" desc="Ghi nhận theo lớp, tổng số lần vi phạm và biên bản xác nhận của giáo viên"/>
+    {!historyOnly&&<SectionHead title="Điểm, lỗi & thưởng" desc="Ghi nhận theo lớp, tổng số lần vi phạm và biên bản xác nhận của giáo viên"/>}
     <div className="toolbar record-filter-bar">
       <StudentPicker key={selectedClass} students={allowedStudents} selectedId={selectedStudent}
         label="🔎 Tìm & chọn học sinh" placeholder="Gõ tên rồi chọn học sinh đúng lớp…"
@@ -1713,8 +1618,8 @@ function Records({ profile, refresh, reload, ping }) {
         </select>
       </label>
     </div>
-    <div className="two-col">
-      <div className="panel">
+    <div className={historyOnly?"":"two-col"}>
+      {!historyOnly&&<div className="panel">
         <h3>Ghi nhận mới</h3>
         <form className="form-stack" onSubmit={save}>
           <div className="record-selected-student" role="status">
@@ -1747,7 +1652,7 @@ function Records({ profile, refresh, reload, ping }) {
           {form.student_id&&<p className="notice-box">Học sinh này có <b>{violationCounts.get(form.student_id)||0} lỗi</b>. Đến mốc {threshold} lỗi sẽ có biên bản nháp, giáo viên kiểm tra trước khi xác nhận.</p>}
           <button className="btn primary full" disabled={busy}>{busy?"Đang lưu…":"Lưu ghi nhận"}</button>
         </form>
-      </div>
+      </div>}
       <div className="panel">
         <div className="record-history-heading">
           <h3>Lịch sử theo lớp</h3>
