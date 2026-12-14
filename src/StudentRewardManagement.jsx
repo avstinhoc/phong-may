@@ -230,7 +230,6 @@ export function StudentRewardManagement({profile,refresh}){
        <h2>⭐ Quản lý sao, thưởng & vi phạm</h2>
        <p>Tra cứu từng học sinh, ghi thưởng/phạt và xem lịch sử. Dữ liệu điểm, sao và vi phạm được quản lý thống nhất.</p>
      </div>
-     <button className="btn outline" type="button" onClick={()=>onNavigate('records')}>Xem đầy đủ Điểm, lỗi & thưởng ↗</button>
    </header>
    <section className="srm-filter panel" id="srm-student-search">
      <StudentPicker key={selectedClass} students={visible} selectedId={studentId}
