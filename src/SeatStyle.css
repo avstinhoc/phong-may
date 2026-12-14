@@ -28,3 +28,31 @@
 .seat-teacher .seat-field select{max-width:360px}
 .unified-record-tabs{display:flex;justify-content:flex-start!important;flex-wrap:wrap;gap:10px}
 @media(max-width:760px){.seat-profile-trigger{max-width:170px;padding:5px 9px}.seat-profile-trigger small{display:none}.seat-modal{padding:17px}.seat-profile-trigger b{font-size:12px}}
+
+/* Equal card heights and fixed avatar slot, even when there is no photo. */
+.student-portal .portal-pcs,.computer-grid{grid-auto-rows:1fr;align-items:stretch}
+.student-portal .portal-pc.seat-decorated,.computer-card.seat-decorated{display:flex;flex-direction:column;min-height:320px;box-sizing:border-box;min-width:0}
+.seat-decorated>.seat-card-faces{flex:none;height:88px;min-height:88px;box-sizing:border-box;padding:8px 0}
+.seat-decorated>.seat-card-faces .seat-avatar{width:64px;height:64px}
+.seat-decorated>.seat-card-faces:empty{visibility:hidden}
+.seat-card-backdrop>div{filter:none;opacity:1;transform:none}
+.seat-card-backdrop:after{background:linear-gradient(180deg,#ffffff18 0%,#ffffff00 34%,#ffffff30 58%,#ffffff70 100%)}
+.seat-decorated:has(>.seat-card-backdrop)>.portal-pc-head,
+.seat-decorated:has(>.seat-card-backdrop)>.pc-top,
+.seat-decorated:has(>.seat-card-backdrop)>h3,
+.seat-decorated:has(>.seat-card-backdrop)>p,
+.seat-decorated:has(>.seat-card-backdrop)>small,
+.seat-decorated:has(>.seat-card-backdrop)>.portal-names,
+.seat-decorated:has(>.seat-card-backdrop)>.portal-cleaning,
+.seat-decorated:has(>.seat-card-backdrop)>.portal-violation-summary,
+.seat-decorated:has(>.seat-card-backdrop)>.pc-users{
+ background:rgba(255,255,255,.91);border-radius:8px;padding:7px 9px;color:#173b4c;
+}
+.seat-decorated:has(>.seat-card-backdrop) .portal-cleaning small,.seat-decorated:has(>.seat-card-backdrop) .portal-names small{color:#4c6875}
+.seat-decorated:has(>.seat-card-backdrop) .seat-card-face small{background:#fffE;border-radius:8px;padding:2px 6px}
+.student-portal .portal-pc.seat-decorated>.portal-cleaning{margin-top:auto}
+.seat-login-form{display:grid;gap:8px;margin-top:12px;padding:14px;border:1px solid #dce7eb;border-radius:12px;background:#f6fafb}
+.seat-login-form h3,.seat-login-form p{margin:0}
+.seat-login-form .seat-field{margin:4px 0}
+.seat-account-controls{margin:18px 0;padding:16px;border:1px solid #dce7eb;border-radius:12px}
+.seat-account-list{max-height:340px;overflow:auto}
