@@ -22,6 +22,7 @@ import { ProfileSettings } from "./ProfileSettings";
 import { properName, searchName, comparePC, compareStudentName } from "./lib/students";
 import {flameEffect,groupedHistory,isFormalViolation} from "./lib/stars";
 import {FlameBadge} from "./FlameBadge";
+import {avatars as seatAvatars, backgrounds as seatBackgrounds} from "./SeatStyle";
 import { normalizeComputerCode,validFullName } from "./lib/registration";
 import {pendingRegistrationsForClass,nextFriendRegistration,canConfirmFlaggedName} from "./lib/studentRegistrationUI";
 import {buildIncidentReportHtml} from "./lib/incidentReportHtml";
@@ -504,6 +505,7 @@ function PublicStudentRegister({ ping }) {
         <h1>{doneStatus==='approved'?"Đăng ký thành công!":"Đã gửi đăng ký!"}</h1>
         <p className="muted" role="status">{doneMessage}</p>
         <div className="registration-success-actions">
+          <a className="btn outline full" href={'/student?code='+encodeURIComponent(code)}>Về trang lớp</a>
           <button type="button" className="btn primary full" onClick={addFriend}>Thêm bạn tiếp theo</button>
         </div>
         <small className="muted">Thêm bạn sẽ giữ mã lớp, nhưng làm mới tên, giới tính, ngày sinh và <b>số máy mong muốn</b>. Bạn có thể chọn máy khác cho từng bạn.</small>
@@ -1000,6 +1002,10 @@ function Computers({ profile, refresh, reload, ping }) {
   const classStudents=students.rows.filter(s=>s.class_name===className&&s.status==='active');
   const activeClass=classes.rows.find(c=>c.class_name===className&&!c.archived_at&&c.registration_code);
   const wallets=useRows("ic3_star_wallets",profile,refresh);
+  const [seatStyles,setSeatStyles]=useState([]);
+  const activeCode=activeClass?.registration_code;
+  useEffect(()=>{let live=true;setSeatStyles([]);if(activeCode)supabase.rpc("qlpm_class_seat_styles",{p_code:activeCode}).then(({data,error})=>{if(live&&!error)setSeatStyles(data?.styles||[]);}).catch(()=>{});return()=>{live=false;};},[activeCode,refresh]);
+  const styleByStudent=new Map(seatStyles.map(s=>[s.student_id,s]));
   const requests=useRows("seat_change_requests",profile,refresh,{status:"pending"});
   async function reviewSeat(id,approve){
     const {error}=await supabase.rpc('review_seat_change',{p_id:id,p_approve:approve});
@@ -1095,7 +1101,7 @@ function Computers({ profile, refresh, reload, ping }) {
           .filter(fx=>fx.visible).sort((a,b)=>a.tier-b.tier||(['gray','cooling','active'].indexOf(a.state)-['gray','cooling','active'].indexOf(b.state))).at(-1);
         return (
           <div className={`computer-card ${["maintenance","broken"].includes(c.status) ? "maintenance" : users.length ? "occupied" : ""} ${machineFlame?.className||""}`}
-             style={machineFlame?.style} key={c.id}>
+             style={{...machineFlame?.style,...(users.length===1&&seatBackgrounds[styleByStudent.get(users[0].student_id)?.background]?{background:seatBackgrounds[styleByStudent.get(users[0].student_id)?.background]}:{})}} key={c.id}>
             <div className="pc-top">
               <Monitor size={22} />
               <span className={`status ${["maintenance","broken"].includes(c.status) ? "pending" : users.length ? "active" : "free"}`}>
@@ -1115,8 +1121,8 @@ function Computers({ profile, refresh, reload, ping }) {
                 })}
               </div>}
               {users.length ? users.map(a => { const wallet=wallets.rows.find(w=>w.student_id===a.student_id); return (
-                <div className="pc-user-row" key={a.id}>
-                  <span>• {(students.rows.find(s => s.id === a.student_id)?.full_name || "Học sinh").trim().split(/\s+/).slice(-2).join(" ")}
+                <div className="pc-user-row" key={a.id} style={seatBackgrounds[styleByStudent.get(a.student_id)?.background]?{background:seatBackgrounds[styleByStudent.get(a.student_id)?.background]}:undefined}>
+                  <span>{seatAvatars[styleByStudent.get(a.student_id)?.avatar]||"•"} {(students.rows.find(s => s.id === a.student_id)?.full_name || "Học sinh").trim().split(/\s+/).slice(-2).join(" ")}
                    {wallet&&<b> ⭐ {wallet.available} <FlameBadge wallet={wallet} compact/></b>}</span>
                   <button className="mini-btn danger" onClick={() => release(a)}>Gỡ</button>
                   {records.rows.filter(r=>r.student_id===a.student_id && isFormalViolation(r)).slice(-3).map(r=><small className="negative" key={r.id}>{r.title}</small>)}
