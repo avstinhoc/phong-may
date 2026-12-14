@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {flameEffect} from './lib/stars';
 import {FlameBadge} from './FlameBadge';
-import {SeatStyleStudent,avatars,backgrounds} from './SeatStyle';
+import {SeatStyleStudent,SeatDecoration} from './SeatStyle';
 import {supabase} from './lib/supabase';
 const stateLabel={available:'Sẵn sàng',occupied:'Đang sử dụng',broken:'Hỏng',maintenance:'Bảo trì'};
 const typeLabel={point:'Điểm',reward:'Thưởng',violation:'Vi phạm'};
@@ -102,6 +102,7 @@ export function StudentPortal({initialCode='',classOnly=false}){
       </form>}
       {payload&&<a className="portal-school-board-link" href={'/school?code='+encodeURIComponent(code)}>🏆 BXH toàn trường</a>}
 
+      {payload&&<SeatStyleStudent code={code} pupils={starBoard} data={seatStyles} onLocate={locatePupil}/>}
     </header>}
     <main className="portal-content">
       {!classOnly&&<section className="portal-hero">
@@ -151,7 +152,7 @@ export function StudentPortal({initialCode='',classOnly=false}){
         {error&&<p role="alert" className="notice-box">{error}</p>}
       </section>}
       {payload&&<>
-        {!classOnly&&<SeatStyleStudent code={code} pupils={starBoard} data={seatStyles} onLocate={locatePupil}/>}
+        
         {!classOnly&&<div className="portal-metrics portal-overview">
           <div><small>Máy trong trường</small><b>{counts.total}</b><span>🖥️</span></div>
           <div><small>Máy sẵn sàng</small><b>{counts.available}</b><span>✅</span></div>
@@ -190,10 +191,11 @@ export function StudentPortal({initialCode='',classOnly=false}){
           <div className="portal-section-title"><div><h2>💻 Sơ đồ máy tính lớp {payload.class_name}</h2><p className="muted">Xem bạn nào đang ngồi máy nào và việc vệ sinh cần làm.</p></div><span className="portal-mini-pill">{counts.waiting} việc vệ sinh chưa xong</span></div>
           {starBoard.some(s=>!s.computer)&&<details><summary>Học sinh chưa xếp máy</summary><ul>{starBoard.filter(s=>!s.computer).map(s=><li key={s.student_id}>{s.student_name}</li>)}</ul></details>}
           <div className="portal-pcs">
-            {machines.map(c=>{const fx=fireForMachine(c);const residents=starBoard.filter(st=>st.computer===c.computer);const singleBackground=residents.length===1?backgrounds[styleByStudent.get(residents[0].student_id)?.background]:null;return <article id={'seat-'+c.computer} tabIndex={-1}
-              style={{...fx?.style,...(singleBackground?{background:singleBackground}:{})}} className={'portal-pc '+(highlight===c.computer?'seat-found ':'')+
+            {machines.map(c=>{const fx=fireForMachine(c);const residents=starBoard.filter(st=>st.computer===c.computer);const decorations=residents.map(st=>({...styleByStudent.get(st.student_id),student_id:st.student_id,label:st.student_name}));return <article id={'seat-'+c.computer} tabIndex={-1}
+              style={fx?.style} className={'portal-pc seat-decorated '+(highlight===c.computer?'seat-found ':'')+
                 ((c.status==='broken'||c.status==='maintenance')?'pc-broken ':'')+(fx?.className||'')} key={c.computer}>
               <div className="portal-pc-head"><b>🖥 {c.computer}</b><span className={c.status==='broken'||c.status==='maintenance'?'portal-bad':'portal-good'}>{stateLabel[c.status]||c.status}</span></div>
+              <SeatDecoration styles={decorations}/>
               <p>{c.occupied}/{c.capacity} học sinh lớp mình</p>
               {(() => {
                 const incident=violationBadges.find(v=>v.computer===c.computer);
@@ -207,8 +209,8 @@ export function StudentPortal({initialCode='',classOnly=false}){
                 {(c.students||[]).length?<div>{(()=>{
                   const seated=starBoard.filter(st=>st.computer===c.computer);
                   if(seated.length!==(c.students||[]).length)return c.students.map((name,i)=><span key={i}>{name}</span>);
-                  return seated.map(st=><span key={st.student_id} className="portal-pupil-pill" style={backgrounds[styleByStudent.get(st.student_id)?.background]?{background:backgrounds[styleByStudent.get(st.student_id)?.background],color:"#173047"}:undefined}>
-                    {avatars[styleByStudent.get(st.student_id)?.avatar]&&<span aria-label="Avatar">{avatars[styleByStudent.get(st.student_id)?.avatar]} </span>}{st.student_name} · ⭐ {st.available} <FlameBadge wallet={st} compact/>
+                  return seated.map(st=><span key={st.student_id} className="portal-pupil-pill">
+                    {st.student_name} · ⭐ {st.available} <FlameBadge wallet={st} compact/>
                   </span>);
                 })()}</div>:<small>Chưa có bạn nào</small>}
               </div>
