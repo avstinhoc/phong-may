@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('old student URLs redirect to registration while preserving class code',()=>{
+test('only retired Student Web redirects to registration; class portal stays available',()=>{
  const main=read('src/main.jsx');
- assert.match(main,/pathname==="\/student-web" \|\| pathname==="\/student"/);
+ assert.match(main,/pathname==="\/student-web"/);
+ assert.doesNotMatch(main,/pathname==="\/student"/);
  assert.match(main,/url\.pathname="\/register"/);
  assert.match(main,/window\.location\.replace\(url\.toString\(\)\)/);
  assert.doesNotMatch(main,/import\("\.\/student-web\//);
@@ -37,4 +38,13 @@ test('record management has one menu and separates account metadata refresh',()=
  assert.match(app,/\[session\?\.user\?\.id, scopeRefresh\]/);
  assert.match(read('src/RollCall.jsx'),/if\(!dirty\.current\)setRows\(normalized\)/);
  assert.doesNotMatch(read('src/StudentRewardManagement.jsx'),/onNavigate\('records'\)/);
+});
+
+test('class portal supports public name selection with moderated decoration proposals',()=>{
+ const portal=read('src/StudentPortal.jsx'),sql=read('docs/class-portal-seat-style-rollout.sql');
+ assert.match(portal,/<SeatStyleStudent/);
+ assert.match(read('src/SeatStyle.jsx'),/qlpm_request_seat_style/);
+ assert.match(sql,/qlpm_teacher_review_seat_style/);
+ assert.match(sql,/0::integer AS inactivity_days/);
+ assert.match(read('src/lib/stars.js'),/min:14/);
 });
