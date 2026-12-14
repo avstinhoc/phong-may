@@ -2,33 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-test('Student Web gets a dedicated lazy route, never needs Windows/Tauri',()=>{
- const main=read('src/main.jsx'),vercel=read('vercel.json'),auth=read('src/student-web/StudentOnboarding.jsx');
- assert.match(main,/studentPath=window\.location\.pathname===\"\/student-web\"/);
+test('Legacy Student Web links redirect to PC registration',()=>{
+ const main=read('src/main.jsx'),vercel=read('vercel.json');
+ assert.match(main,/pathname==="\/student-web" \|\| pathname==="\/student"/);
+ assert.match(main,/url\.pathname="\/register"/);
  assert.match(main,/React\.lazy/);
- assert.doesNotMatch(main,/import App from/);
- const student=read('src/student-web/StudentWeb.jsx');
- assert.match(student,/React\.lazy\(\(\)=>import\('\.\/StudentClassroom\.jsx'\)\)/);
- assert.doesNotMatch(student,/React\.lazy\(\(\)=>import\('\.\/Lessons\.jsx'\)\)/);
- assert.match(student,/Lớp học tương tác/);
+ assert.doesNotMatch(main,/import\("\.\/student-web\//);
  assert.ok(JSON.parse(vercel).rewrites.some(x=>x.source==='/student-web'));
- assert.match(auth,/qlpm_student_web_login/);
- assert.match(auth,/qlpm_student_web_register/);
- assert.match(auth,/Tên đăng nhập/);
- assert.match(auth,/Mã PIN tự tạo/);
- assert.doesNotMatch(auth,/roster\?\.students|onTrial/);
- assert.equal(existsSync(new URL('../desktop/teacher/src-tauri/tauri.conf.json',import.meta.url)),false);
  assert.equal(existsSync(new URL('../desktop/student/src-tauri/tauri.conf.json',import.meta.url)),false);
 });
-test('Teacher approval is linked atomically and never displays a raw PIN',()=>{
+test('Teacher approves PC registration without Student Web credentials',()=>{
  const app=read('src/App.jsx');
- assert.match(app,/qlpm_teacher_student_web_approve/);
- assert.match(app,/qlpm_teacher_student_web_accounts/);
- assert.match(app,/<th>TÊN ĐĂNG NHẬP<\/th><th>MÃ PIN<\/th>/);
- assert.match(app,/Đã tạo \(ẩn\)/);
- assert.match(app,/qlpm_teacher_student_web_reset_pin/);
- assert.match(app,/Đặt lại PIN/);
- assert.match(app,/type="password"/);
+ assert.match(app,/rpc\("approve_registration",\{registration_id:r.id\}\)/);
+ assert.doesNotMatch(app,/qlpm_teacher_student_web_approve|qlpm_teacher_student_web_accounts|qlpm_teacher_student_web_reset_pin/);
+ assert.doesNotMatch(app,/<th>TÊN ĐĂNG NHẬP<\/th><th>MÃ PIN<\/th>/);
  assert.doesNotMatch(app,/TeacherPcConsole|desktop_controls|Quản lý Student Desktop/);
 });
 test('Student Web SQL restricts credentials; reused school leaderboard is authoritative',()=>{
