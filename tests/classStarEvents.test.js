@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 import {groupedHistory,fireStyle} from '../src/lib/stars.js';
 
-test('history groups adjacent events only, fire starts at twenty',()=>{
+test('history groups adjacent events only, fire starts at fourteen',()=>{
  const row={student_id:'a',record_date:'2026-11-19',record_type:'reward',points:1};
  const rows=[row,row,{...row,points:-2},row,{...row,student_id:'b'}];
  assert.deepEqual(groupedHistory(rows).map(g=>g.points),[2,-2,1,1]);
- assert.equal(fireStyle(19),undefined);
- assert.ok(fireStyle(20));
+ assert.equal(fireStyle(13),undefined);
+ assert.ok(fireStyle(14));
 });
 
 test('database enforces redemption balance, break cost, three recoveries and new streak',async()=>{

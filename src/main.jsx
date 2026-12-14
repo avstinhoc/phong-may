@@ -2,9 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./style.css";
 
-// Existing student links continue to work, but only open PC registration.
+// Legacy Student Web opens registration; /student remains the class portal.
 const pathname=window.location.pathname.replace(/\/$/,"");
-if (pathname==="/student-web" || pathname==="/student") {
+if (pathname==="/student-web" ) {
   const url=new URL(window.location.href);
   url.pathname="/register";
   url.searchParams.delete("mode");
