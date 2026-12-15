@@ -46,9 +46,11 @@ footer{position:static;background:transparent;justify-content:space-between}foot
 <label>Lớp<input id="cls" required maxlength="120" placeholder="6A1"></label>
 <label>Trường<input id="school" required maxlength="120" placeholder="THCS …"></label>
 <p>Khi em nộp bài, thông tin trên và kết quả sẽ được lưu vào hệ thống của giáo viên. Đừng tải lại trang trong lúc làm bài.</p>
-<p id="msg" role="alert"></p><button>Bắt đầu làm bài →</button></form></section><header hidden><b>IC3 GS6 • Level 1 • Chủ đề 1</b><b id="badge"></b><b id="clock"></b><div id="who"></div><progress hidden max="50"></progress><div id="score"></div><small id="progressText"></small></header>
+<p>Khi bắt đầu, bài làm sẽ mở toàn màn hình. Em hãy ở lại trang làm bài đến khi nộp xong.</p><p id="msg" role="alert"></p><button>Bắt đầu làm bài →</button></form></section><header hidden><b>IC3 GS6 • Level 1 • Chủ đề 1</b><b id="badge"></b><b id="clock"></b><button id="expand" hidden>⛶ Toàn màn hình</button><small hidden id="fsNote">Trình duyệt chưa bật toàn màn hình. Em vẫn có thể làm bài.</small><div id="who"></div><progress hidden max="50"></progress><div id="score"></div><small id="progressText"></small></header>
 
 <div id="send" role="status" hidden></div>
+<style>#reminder{width:min(430px,80vw);border-top:6px solid #e69522}#reminder h2{margin:10px 0}#leaveCount{color:#995300}#resume{width:100%}#fsNote{color:#854600}</style>
+<dialog id="reminder" aria-labelledby="remTitle"><b id="leaveCount"></b><h2 id="remTitle">Hãy quay lại bài làm</h2><p id="reason"></p><p>Em hãy giữ bài làm ở chế độ toàn màn hình, không chuyển tab hoặc mở ứng dụng khác.</p><p>Những lựa chọn của em vẫn được giữ nguyên. Nếu bài có giới hạn thời gian, đồng hồ vẫn chạy.</p><button id="resume">Tiếp tục làm bài</button></dialog>
 <dialog id="grade" aria-labelledby="verdict"><h2 id="verdict"></h2><div id="points" style="font-size:32px;font-weight:750"></div><p id="advice"></p><div class="line"><button class="ghost" onclick="this.closest('dialog').close()">Xem lại bài</button><button id="retry">Làm lại ngay</button></div></dialog><style>.tray{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.tray small{width:100%}.tray button{font-size:14px;padding:7px 10px;cursor:grab;background:#e4f1ff;color:#12456c}.tray button.used{background:#e3f5ea;color:#25664f}.tray button.selected{outline:2px solid #1772b6}.pic{width:135px!important;height:85px;object-fit:contain;margin:0 auto}.pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.pictures strong{grid-column:1/-1}.pictures label{flex-direction:column;gap:6px}.pictures img{pointer-events:none}.pair .pic{display:block}#grid .flagged{box-shadow:inset 0 -4px #ec981f}#clock{color:#aa4511;font-size:18px}#grid.test2{grid-template-columns:repeat(15,1fr)}@media(max-width:760px){#grid.test2{grid-template-columns:repeat(10,1fr)}.pictures{grid-template-columns:1fr 1fr}.pic{width:100px!important}}#exam{text-transform:uppercase}</style><main hidden></main><div id="grid" hidden></div><footer hidden><button id="prev">← Trước</button><button id="flag" class="ghost" hidden>⚑ Đánh dấu</button><button id="next">Tiếp →</button><button id="finish" hidden>Nộp bài</button><button id="again" hidden>Làm đề mới</button></footer><script>
 let config={};function tron(ds){
  const a=ds.slice();
@@ -162,7 +164,7 @@ $('finish').onclick=()=>{
  if(code!=='IC3TEST2'&&missing.length&&!confirm('Còn '+missing.length+' câu chưa làm đủ. Nộp bài luôn?'))return;
 
  const payload={...profile,answers:Object.fromEntries(collect.map(fn=>fn()))};
- clearInterval(timer);done=true;
+ clearInterval(timer);done=true;stopGuard();
  main.querySelectorAll('input,select,.tray button').forEach(a=>a.disabled=true);
  $('finish').hidden=true;
  $('send').hidden=false;
@@ -189,12 +191,74 @@ $('finish').onclick=()=>{
  $('again').textContent=pass?'Luyện thêm':'Làm lại ngay';
  $('send').textContent=pass?'Đã lưu kết quả.':'Chưa đạt. Em hãy làm lại để được trên 800 điểm. ';
  if(!pass)add($('send'),'button','Làm lại ngay').onclick=()=>$('again').click();
- saved=true;pos=0;show();$('grade').showModal();
+ saved=true;leaveExam();pos=0;show();$('grade').showModal();
  }).catch(e=>{fail();if(e.message)add($('send'),'p',e.message)})
  }
  submit();
 };
 let profile,saved=false;
+let watching=false,departures=0,blurTimer,wasFull=false,enteredHere=false,starting=false;
+const full=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+async function expandExam(){
+ const root=document.documentElement;
+ if(full())return true;
+ const enter=root.requestFullscreen||root.webkitRequestFullscreen;
+ if(!enter)return false;
+ try{await enter.call(root);enteredHere=true;return full()}catch{return false}
+}
+function leaveExam(){
+ if(enteredHere&&full()){
+ const exit=document.exitFullscreen||document.webkitExitFullscreen;
+ try{Promise.resolve(exit.call(document)).catch(()=>{})}catch{}
+ }
+ enteredHere=false;
+}
+function reportLeave(reason){
+ if(!watching||done||$('reminder').open)return;
+ clearTimeout(blurTimer);
+ departures++;
+ $('reason').textContent=reason;
+ $('leaveCount').textContent='Lần nhắc thứ '+departures;
+ $('reminder').showModal();
+}
+function syncFull(){
+ const now=full();
+ if(watching&&wasFull&&!now)reportLeave('Em vừa thoát chế độ toàn màn hình.');
+ wasFull=now;
+ $('expand').hidden=!watching||now;
+}
+function guard(){
+ watching=true;departures=0;wasFull=full();syncFull();
+ $('fsNote').hidden=wasFull;
+ if(document.hidden)reportLeave('Em đã chuyển tab hoặc thu nhỏ cửa sổ.');
+}
+function stopGuard(){
+ watching=false;clearTimeout(blurTimer);
+ $('reminder').close();$('zoom').close();
+ $('expand').hidden=$('fsNote').hidden=true;
+}
+async function resumeExam(){
+ if(!watching)return;
+ const ok=await expandExam();
+ if(!watching){leaveExam();return}
+ $('fsNote').hidden=ok;syncFull();$('reminder').close();
+}
+$('expand').onclick=$('resume').onclick=resumeExam;
+$('reminder').oncancel=e=>e.preventDefault();
+document.addEventListener('fullscreenchange',syncFull);
+document.addEventListener('webkitfullscreenchange',syncFull);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reportLeave('Em vừa chuyển tab hoặc thu nhỏ cửa sổ.')});
+window.addEventListener('blur',()=>{
+ if(!watching)return;
+ clearTimeout(blurTimer);
+ blurTimer=setTimeout(()=>{if(!document.hasFocus())reportLeave('Em vừa chuyển sang cửa sổ khác.')},450)
+});
+window.addEventListener('focus',()=>clearTimeout(blurTimer));
+window.addEventListener('beforeunload',e=>{
+ if(!watching&&!(done&&!saved))return;
+ e.preventDefault();e.returnValue='';
+});
+
 const normalize=()=>$('exam').value.toUpperCase().replace(/\s/g,'');
 $('exam').oninput=()=>{$('hint').textContent=normalize()==='IC3TEST2'?'30 câu · 40 phút · Tự nộp khi hết giờ':normalize()==='IC3TEST1'?'50 câu · Không giới hạn thời gian':''};
 $('login').onsubmit=async e=>{
@@ -203,16 +267,19 @@ $('login').onsubmit=async e=>{
  if(values.some(v=>!v||/^[=+@-]/.test(v))){$('msg').textContent='Em kiểm tra lại họ tên, lớp và trường nhé.';return}
  const [name,cls,school]=values;
  code=normalize();if(!['IC3TEST1','IC3TEST2'].includes(code)){$('msg').textContent='Mã bài chưa đúng. Em kiểm tra lại nhé.';return}
- try{const data=await api('exam',{exam:code});BANK=data.questions;IMG=data.images;rebuild();pages.splice(0,pages.length,...main.children)}catch(err){$('msg').textContent=err.message||'Không tải được đề';return}
+ if(starting)return;
+ starting=true;$('role').disabled=true;$('login').querySelector('button').disabled=true;
+ $('msg').textContent='Đang tải đề…';
+ const opening=expandExam();try{const [data]=await Promise.all([api('exam',{exam:code}),opening]);BANK=data.questions;IMG=data.images;rebuild();pages.splice(0,pages.length,...main.children)}catch(err){await opening;leaveExam();$('msg').textContent=err.message||'Không tải được đề';return}finally{starting=false;$('role').disabled=false;$('login').querySelector('button').disabled=false}
  
  profile={exam:code,name,cls,school,id:Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')};
  $('who').textContent=values.join(' • ');
- $('role').hidden=true;$('home').hidden=true;$('grid').hidden=false;document.querySelector('header').hidden=false; $('login').hidden=true;main.hidden=false;document.querySelector('footer').hidden=false;document.querySelector('progress').hidden=false;startClock();show();
+ $('role').hidden=true;$('home').hidden=true;$('grid').hidden=false;document.querySelector('header').hidden=false; $('login').hidden=true;main.hidden=false;document.querySelector('footer').hidden=false;document.querySelector('progress').hidden=false;startClock();guard();show();
 };
 $('retry').onclick=()=>{$('grade').close();$('again').click()};
-$('again').onclick=()=>{if(!saved)return; saved=done=false;pos=0;
+$('again').onclick=async()=>{if(!saved||starting)return;starting=true;await expandExam();starting=false;saved=done=false;pos=0;
  profile.id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
- rebuild();pages.splice(0,pages.length,...main.children);$('score').textContent='';$('send').hidden=true;startClock();show()};
+ rebuild();pages.splice(0,pages.length,...main.children);$('score').textContent='';$('send').hidden=true;startClock();guard();show()};
 const states=['Chưa xem','Cần ôn thêm','Đã xem','Lưu trữ'];
 let all=[],filtered=[],secret='',teacher=false,rev=0;
 function options(el,first,list){
