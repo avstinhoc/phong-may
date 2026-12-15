@@ -1500,7 +1500,7 @@ function UnifiedRecords({profile,refresh,reload,ping}){
       <button type="button" className={"btn "+(tab==="history"?"primary":"outline")} onClick={()=>setTab("history")}>Lịch sử lớp & biên bản</button>
       <button type="button" className={"btn "+(tab==="decorations"?"primary":"outline")} onClick={()=>setTab("decorations")}>Quyền trang trí máy</button>
     </div>
-    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher key={profile.school_id} schoolId={profile.school_id}/>}
+    {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh} key={profile.school_id}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher key={profile.school_id} schoolId={profile.school_id}/>}
   </>;
 }
 function Records({ profile, refresh, reload, ping, historyOnly=false }) {

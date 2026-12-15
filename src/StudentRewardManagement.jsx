@@ -40,6 +40,9 @@ export function StudentRewardManagement({profile,refresh}){
  const [note,setNote]=useState(''),[recordDate,setRecordDate]=useState(today());
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[success,setSuccess]=useState('');
+ const [rosterFailed,setRosterFailed]=useState(false);
+ const [statsState,setStatsState]=useState('loading');
+ const statsReady=statsState==='ready'&&!rosterFailed;
  const [localRefresh,setLocalRefresh]=useState(0);
  const schoolId=profile?.school_id;
  function refreshAfterWrite(){
@@ -53,16 +56,23 @@ export function StudentRewardManagement({profile,refresh}){
    if(!students.length)setLoading(true);
    Promise.all([
      allRows(()=>supabase.from('students').select('id,school_id,class_id,full_name,class_name,status').eq('school_id',schoolId).eq('status','active')),
+     allRows(()=>supabase.from('classes').select('id,school_id,class_name,archived_at,retired_at').eq('school_id',schoolId))
+   ]).then(([rows,catalog])=>{
+     if(!alive)return;
+     setStudents(currentStudents(rows,catalog));
+     setRosterFailed(false);
+     setLoading(false);
+   }).catch(()=>{if(alive){setLoading(false);setRosterFailed(true);}});
+   // Keep search and class filters available even if a statistics request times out.
+   Promise.all([
      allRows(()=>supabase.from('ic3_star_wallets').select('*').eq('school_id',schoolId),'student_id'),
      allRows(()=>supabase.from('ic3_student_violation_totals').select('student_id,violations,adjustment').eq('school_id',schoolId),'student_id'),
-     allRows(()=>supabase.from('classes').select('id,school_id,class_name,archived_at,retired_at').eq('school_id',schoolId))
-   ]).then(([rows,balances,violations,catalog])=>{
+   ]).then(([balances,violations])=>{
      if(!alive)return;
-     setLoading(false);
-     setStudents(currentStudents(rows,catalog));
      setWallets(balances);
      setViolationTotals(violations);
-   }).catch(err=>{if(alive){setLoading(false);setError(err.message);}});
+     setStatsState('ready');
+   }).catch(()=>{if(alive)setStatsState('error');});
    return()=>{alive=false;};
  },[schoolId,refresh,localRefresh]);
  useEffect(()=>{
@@ -247,14 +257,19 @@ export function StudentRewardManagement({profile,refresh}){
        </select>
      </label>
    </section>
-   {loading&&<p className="srm-message">Đang tải danh sách học sinh và số sao…</p>}
+   {loading&&<p className="srm-message">Đang tải danh sách học sinh…</p>}
+   {!loading&&statsState==='loading'&&<p role="status">Đang tải sao và vi phạm…</p>}
+   {(rosterFailed||statsState==='error')&&<p className="srm-error" role="alert">
+     {rosterFailed?'Chưa cập nhật được danh sách lớp.':'Chưa tải được sao và vi phạm. Bạn vẫn có thể tìm học sinh.'}
+     {' '}<button type="button" className="mini-btn" onClick={()=>setLocalRefresh(n=>n+1)}>Thử lại</button>
+   </p>}
    {error&&<p className="srm-error" role="alert">{error}</p>}
    {success&&<p className="srm-success" role="status">{success}</p>}
-   {!student&&!loading&&<section className="panel srm-welcome">
+   {!student&&!loading&&!rosterFailed&&<section className="panel srm-welcome">
      <span>🏅</span><h3>Chọn học sinh để bắt đầu</h3>
      <p>Hiện có {visible.length} học sinh theo bộ lọc. Bạn có thể tra cứu sao hiện có, tổng sao đã kiếm, số lần vi phạm và thực hiện cộng/trừ thưởng.</p>
    </section>}
-   {student&&!loading&&<>
+   {student&&!loading&&statsReady&&<>
      <section className="srm-student-hero">
        <div className="srm-student-heading">
          <div className="srm-student-title"><div className="srm-avatar" aria-hidden="true">{student.full_name.slice(0,1)}</div>
@@ -394,7 +409,7 @@ export function StudentRewardManagement({profile,refresh}){
          <h3>Danh sách điểm thưởng & sao học sinh</h3>
          <p>Xem toàn bộ học sinh theo lớp, sao hiện có, tổng sao đã kiếm và điểm học tập. Đây là danh sách quản lý, không phải bảng xếp hạng.</p>
        </div>
-       <span className="srm-summary-count">{summaryRows.length} học sinh</span>
+       <span className="srm-summary-count">{loading||rosterFailed?'—':summaryRows.length} học sinh</span>
      </div>
      <div className="srm-class-summary-filters">
        <label>🏫 Lọc theo lớp
@@ -422,19 +437,19 @@ export function StudentRewardManagement({profile,refresh}){
              <td>{i+1}</td>
              <td><strong>{row.full_name}</strong></td>
              <td>{row.class_name||'—'}</td>
-             <td><strong className="srm-summary-stars">{num(row.available)}</strong></td>
-             <td><strong className="srm-summary-earned">{num(row.earned)}</strong></td>
+             <td><strong className="srm-summary-stars">{statsReady?num(row.available): '—'}</strong></td>
+             <td><strong className="srm-summary-earned">{statsReady?num(row.earned): '—'}</strong></td>
              <td>{activityError?'—':num(row.learningPoints)}</td>
              <td>{activityError?'—':num(row.awardEvents)}</td>
              <td><div className="srm-class-summary-actions">
                <button type="button" className="srm-summary-select" onClick={()=>selectBoardStudent(row)}>Xem hồ sơ</button>
-               <button type="button" className="srm-summary-redeem" disabled={row.available<2}
+               <button type="button" className="srm-summary-redeem" disabled={!statsReady||row.available<2}
                  onClick={()=>selectBoardStudent(row,'redeem')} title="Chọn học sinh và mở mẫu đổi quà">Đổi quà</button>
              </div></td>
            </tr>)}
          </tbody>
        </table>
-       {!summaryRows.length&&!loading&&<p className="srm-message">Không tìm thấy học sinh trong lớp hoặc theo tên đã nhập.</p>}
+       {!summaryRows.length&&!loading&&!rosterFailed&&<p className="srm-message">Không tìm thấy học sinh trong lớp hoặc theo tên đã nhập.</p>}
      </div>
      {summaryRows.length>boardLimit&&<button type="button" className="srm-summary-load-more"
        onClick={()=>setBoardLimit(n=>n+100)}>Hiển thị thêm ({displayedSummary.length}/{summaryRows.length})</button>}
