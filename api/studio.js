@@ -13,10 +13,10 @@ module.exports=async(req,res)=>{
  const cfg=await rpc('config')||{school:'',classes:'',open:true,shuffle:true,choices:true,review:true};
  if(req.method==='GET')return send(cfg);
  if(req.method!=='POST'||!req.headers['content-type']?.startsWith('application/json'))return send({},400);
- const {op,d,key,code}=req.body;
+ const {op,d,key}=req.body;
  const admin=!!key&&key===E.TEACHER_KEY;
  if(op==='exam'||op==='submit'){
- if(!code||code!==E.CLASS_CODE)return send({error:'Mã lớp chưa đúng.'},403);
+
  if(!cfg.open)return send({error:'Giáo viên đã đóng bài.'},409);
  if(op==='exam')return send({images:bank.images,questions:bank.questions.map(([n,i,t,img,rows])=>[n,i,t,img,rows.map(([s,o,k])=>[s,o,Array(k.length).fill(-1)])])});
  if(!/^[a-f0-9]{32}$/.test(d.id)||[d.name,d.cls,d.school].some(x=>typeof x!=='string'||!x.trim()||x.length>120||/^[=+@-]/.test(x.trim())))return send({},400);
@@ -28,8 +28,8 @@ module.exports=async(req,res)=>{
  if(a.length!==k.length||!k.every(v=>a.includes(v)))wrong.push(id);
  }
  const score=127-wrong.length;
- const row=[new Date().toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),d.name,d.cls,d.school,score,Math.round(score*1000/127)/100,score/127,blank,d.id,'Chưa xem',wrong.join(',')||'OK'];
- return send({score:await rpc('submit',d.id,row),review:cfg.review?bank.keys:null});
+ const row=[new Date().toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),d.name,d.cls,d.school,score,Math.round(score*1000/127),score/127,blank,d.id,'Chưa xem',wrong.join(',')||'OK'];
+ const correct=await rpc('submit',d.id,row),points=Math.round(correct*1000/127);return send({score:correct,points,passed:points>800,review:cfg.review?bank.keys:null});
  }
  if(!admin)return send({},403);
  if(op==='settings'){
@@ -39,6 +39,6 @@ module.exports=async(req,res)=>{
  return send(await rpc('settings','',c));
  }
  if(op!=='list'||(d.id&&(!/^[a-f0-9]{32}$/.test(d.id)||!['Chưa xem','Cần ôn thêm','Đã xem','Lưu trữ'].includes(d.status))))return send({},400);
- return send({rows:await rpc('list',d.id||'',{status:d.status}),questions:bank.questions,images:bank.images});
+ const rows=await rpc('list',d.id||'',{status:d.status});for(const r of rows)r[5]=Math.round(r[4]*1000/127);return send({rows,questions:bank.questions,images:bank.images});
  }catch{return send({error:'Chưa kết nối được cơ sở dữ liệu.'},503)}
 };
