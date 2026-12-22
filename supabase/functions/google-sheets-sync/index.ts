@@ -908,7 +908,7 @@ async function reconcileClassTabs(admin:any,link:Dict,meta:Dict,token:string){
  }
  return {blocked,ignoredTabs,messages};
 }
-async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,onlyClass=""){
+async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,onlyClass="",batchSize=3,previousErrors=false){
  const {data:school,error:schoolError}=await db.from("schools").select("id,name").eq("id",link.school_id).maybeSingle();
  if(schoolError||!school)throw fail("Không có quyền đọc trường.",403);
  const {data:classes,error:classErr}=await db.from("classes").select("class_name")
@@ -937,7 +937,7 @@ async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,
  for(const name of [...archived,...lifecycle.blocked])seen.delete(name);
  if(onlyClass&&!seen.has(onlyClass))throw fail("Lớp chưa tồn tại trong trường đang chọn.",404);
  const allClasses=onlyClass?[onlyClass]:[...seen].sort(classCompare).slice(0,60);
- const classNames=allClasses.slice(offset,offset+3);
+ const classNames=allClasses.slice(offset,offset+batchSize);
  const created:string[]=[],linked:string[]=[],errors:string[]=[...lifecycle.messages],report:Dict[]=[];
  for(const name of classNames){
   try{
@@ -1000,12 +1000,12 @@ async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,
   properties:{sheetId:t.id,index:i},fields:"index"
  }})),token);
  // Do not claim a successful full sync when a class failed.
- if(classNames.length && errors.length===0){
+ if(classNames.length && errors.length===0 && !previousErrors && offset+batchSize>=allClasses.length){
   const {error:updateError}=await db.from("school_sheet_links")
    .update({last_synced_at:new Date().toISOString(),last_error:null}).eq("id",link.id);
   if(updateError)errors.push("Không thể cập nhật mốc đồng bộ: "+updateError.message);
  }
- return {createdTabs:created,linkedTabs:linked,classesChecked:classNames.length,totalClasses:allClasses.length,nextOffset:offset+3<allClasses.length?offset+3:null,report,errors:errors.slice(0,35)};
+ return {createdTabs:created,linkedTabs:linked,classesChecked:classNames.length,totalClasses:allClasses.length,nextOffset:offset+batchSize<allClasses.length?offset+batchSize:null,report,errors:errors.slice(0,35)};
 }
 
 Deno.serve(async(req:Request)=>{
@@ -1030,6 +1030,30 @@ Deno.serve(async(req:Request)=>{
   const payload=await req.json().catch(()=>null);
   if(!payload||typeof payload!=="object")throw fail("Yêu cầu không hợp lệ.");
   const action=clean(payload.action);
+  if(action==="shared_names"){
+    const schoolId=clean(payload.school_id);
+    const {data:groups,error}=await db.rpc("qlpm_shared_roster",{p_school:schoolId});
+    if(error||!groups?.length)throw fail("Chưa có danh sách chung được xác minh.",403);
+    const {data:source,error:linkError}=await db.from("school_sheet_links").select("spreadsheet_id")
+      .eq("school_id",schoolId).eq("status","verified").single();
+    if(linkError||!source)throw fail("Không có liên kết đã xác minh.",403);
+    const token=await googleToken();
+    const meta=await metadata(source.spreadsheet_id,token);
+    const valid=groups.filter((g:Dict)=>(meta.sheets||[]).some((x:Dict)=>
+      x.properties.sheetId===g.sheet_gid && x.properties.title===g.sheet_title));
+    const tabs:Dict[]=[];
+    for(let i=0;i<valid.length;i+=25){
+      const batch=valid.slice(i,i+25);
+      const params=new URLSearchParams();
+      for(const g of batch)params.append("ranges",sheetName(g.sheet_title)+"!C8:C70");
+      const res=await api("https://sheets.googleapis.com/v4/spreadsheets/"+source.spreadsheet_id+"/values:batchGet?"+params,token);
+      const result=await res.json();
+      if(result.valueRanges?.length!==batch.length)throw fail("Google Sheets trả thiếu lớp.",502);
+      batch.forEach((g:Dict,j:number)=>tabs.push({sheet_gid:g.sheet_gid,sheet_title:g.sheet_title,
+       names:(result.valueRanges[j].values||[]).map((row:unknown[])=>clean(row[0])).filter(Boolean)}));
+    }
+    return respond(200,{tabs},origin);
+  }
   if(action==="register_qlpm_root"){
    if(profile.role!=="admin")throw fail("Chỉ Admin được thiết lập thư mục Drive cha QLPM.",403);
    const rootId=clean(payload.folder_id);
@@ -1190,7 +1214,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="auto_sync_school"){
    const offset=Math.max(0,Math.min(60,Number(payload.offset)||0));
-   const result=await syncSchool(db,link,token,ownerId,offset);
+   const result=await syncSchool(db,link,token,ownerId,offset,"",payload.single_class===true?1:3,payload.previous_errors===true);
    return respond(200,{success:true,...result},origin);
   }
   if(action==="auto_sync_class"){

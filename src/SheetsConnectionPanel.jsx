@@ -23,7 +23,7 @@ const getMessage=async error=>{
  }
  const msg=error?.message||'Không thể kết nối Google Sheets.';
  if(/failed to send a request to the edge function|failed to fetch|functionsfetcherror/i.test(msg))
-   return 'Không gọi được dịch vụ Google Sheets. Nếu đang dùng QLPM Teacher Windows, máy chủ cần cho phép địa chỉ nội bộ Tauri (CORS). Kiểm tra kết nối mạng rồi cập nhật Edge Function; không cần di chuyển hay tạo lại file Google Sheets.';
+   return 'Kết nối với Google Sheets bị gián đoạn. Kiểm tra mạng và thử lại. Không cần tạo lại file.';
  return msg;
 };
 export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=null,logoLabel='',rosterVersion=0,refresh=0,syncRefresh=0,onSynced}){
@@ -34,6 +34,7 @@ export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=n
   [newClass,setNewClass]=useState(''),[templateTab,setTemplateTab]=useState('6.1'),
   [preview,setPreview]=useState(null),[mapping,setMapping]=useState({}),
   [rootFolder,setRootFolder]=useState(null),[rootUrl,setRootUrl]=useState('');
+ const [retry,setRetry]=useState(0),[interrupted,setInterrupted]=useState(false);
  const autoSyncedForRef=useRef('');
  const autoInspectedForRef=useRef('');
  const choices=classes;
@@ -111,14 +112,14 @@ export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=n
   autoSyncedForRef.current=key;
   let cancelled=false;
   (async()=>{
-   setBusy('auto');setError('');setMessage('Đang tự đối chiếu lớp và dữ liệu học sinh với Google Sheets...');
+   setInterrupted(false);setBusy('auto');setError('');setMessage('Đang tự đối chiếu lớp và dữ liệu học sinh với Google Sheets...');
    try{
     let offset=0,checked=0,added=0,removed=0,written=0,created=0,issues=0,allErrors=[];
     // Small server batches keep the free-tier Edge Function within time limits.
     let total=0;
     while(!cancelled){
-      setMessage(total?'Đã đối chiếu '+checked+'/'+total+' lớp · Đang xử lý lớp thứ '+(offset+1)+' đến '+Math.min(offset+3,total)+'.':'Đang đọc danh sách lớp và đồng bộ nhóm lớp đầu tiên…');
-      const data=await api({action:'auto_sync_school',offset});
+      setMessage(total?'Đã đối chiếu '+checked+'/'+total+' lớp · Đang xử lý lớp thứ '+(offset+1)+'.':'Đang đọc danh sách lớp và đồng bộ lớp đầu tiên…');
+      const data=await api({action:'auto_sync_school',offset,single_class:true,previous_errors:allErrors.length>0});
       if(cancelled)return;
       total=data.totalClasses||0;
       checked+=data.classesChecked||0;
@@ -137,15 +138,22 @@ export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=n
     setMessage('Đã đối chiếu '+checked+' lớp · '+created+' tab mới · '+added+' học sinh mới'+(removed?' · '+removed+' hồ sơ đã bỏ khỏi danh sách':'')+' · '+written+' ô cập nhật'+(issues?' · '+issues+' mục cần rà soát':'')+'.');
     if(issues)setError(allErrors.slice(0,4).join(' | ')||'Có '+issues+' khác biệt dữ liệu cần kiểm tra trước khi ghi đè.');
     await load();
-    if(added||created||removed){
+    if(checked||added||created||removed){
       autoSyncedForRef.current=[link.id,rosterVersion+1,syncRefresh].join(':');
       onSynced?.();
     }
-   }catch(e){if(!cancelled)setError('Tự đồng bộ: '+(e.message||String(e)));}
+    }catch(e){
+    if(!cancelled){
+      setMessage('');setInterrupted(true);
+      setError('Tự đồng bộ: '+(e.message||String(e)));
+      autoSyncedForRef.current=[link.id,rosterVersion+1,syncRefresh].join(':');
+      onSynced?.();
+    }
+   }
    finally{if(!cancelled)setBusy('');}
   })();
   return()=>{cancelled=true;};
- },[link?.id,link?.status,link?.auto_sync,profile.school_id,rosterVersion,syncRefresh]);
+ },[link?.id,link?.status,link?.auto_sync,profile.school_id,rosterVersion,syncRefresh,retry]);
  async function changeAuto(enabled){
   if(!link)return;
   if(enabled)await api({action:'validate_template'});
@@ -356,6 +364,8 @@ export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=n
      {canManageLink&&<button className="mini-btn danger" disabled={!!busy} onClick={()=>run('disconnect',disconnect)}>Ngắt liên kết toàn trường</button>}
     </div>}
     {error&&<div className="sheets-link-error" role="alert"><strong>Chưa thực hiện được:</strong> {error}</div>}
+    {interrupted&&link?.auto_sync&&<button type="button" className="btn outline" disabled={!!busy}
+      onClick={()=>{autoSyncedForRef.current='';setRetry(i=>i+1);}}>Đối chiếu lại với Sheets</button>}
     {error&&/hồ sơ trường cùng tên|đã xóa khỏi danh sách Web|xung đột dữ liệu/i.test(error)&&
      <details className="sheets-shared-conflict-guide" open>
       <summary>Vì sao danh sách học sinh không tự cập nhật sau khi xóa?</summary>

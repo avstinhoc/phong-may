@@ -18,6 +18,6 @@ test('automatic class discovery supports distinct Web and Sheet labels',()=>{
 });
 
 test('school-level sync only records success after successful class updates',()=>{
- assert.ok(source.includes('if(classNames.length && errors.length===0)'));
- assert.ok(source.includes('nextOffset:offset+3<allClasses.length?offset+3:null'));
+ assert.ok(source.includes('if(classNames.length && errors.length===0 && !previousErrors && offset+batchSize>=allClasses.length)'));
+ assert.ok(source.includes('nextOffset:offset+batchSize<allClasses.length?offset+batchSize:null'));
 });

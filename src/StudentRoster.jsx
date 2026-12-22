@@ -1,3 +1,4 @@
+import {SharedRoster} from './SharedRoster';
 import {allRows,currentStudents,useSchoolSync} from './lib/schoolData';
 import {FlameBadge} from './FlameBadge';
 import {activeClassNames} from './lib/syncClassNames';
@@ -59,11 +60,16 @@ export function StudentRoster({profile,refresh,syncRefresh,ping}){
  useSchoolSync(Boolean(profile.school_id),()=>setWalletVersion(v=>v+1));
  useEffect(()=>{
   let live=true;
+  if(walletVersion>0){
+   Promise.all(['students','classes'].map(table=>allRows(()=>supabase.from(table).select('*').eq('school_id',profile.school_id))))
+    .then(([students,catalog])=>{if(live)setData(old=>({...old,catalog,students:currentStudents(students,catalog)}));})
+    .catch(err=>{if(live)setError(err.message);});
+  }
   allRows(()=>supabase.from('ic3_star_wallets').select('*').eq('school_id',profile.school_id),'student_id')
    .then(rows=>{if(live)setBalances(new Map(rows.map(w=>[w.student_id,w])));})
    .catch(err=>{if(live)setError(err.message);});
   return ()=>{live=false;};
- },[profile.school_id,refresh,walletVersion]);
+ },[profile.school_id,refresh,walletVersion,version]);
  const classes=activeClassNames(data.catalog,[...data.students,...data.sessions].map(row=>row.class_name));
  const closedIds=new Set(data.catalog.filter(c=>c.archived_at).map(c=>c.id));
  const pupils=data.students.filter(s=>s.status==='active'&&!closedIds.has(s.class_id)&&classes.includes(s.class_name)&&(!className||s.class_name===className)&&searchName(s.full_name).includes(searchName(query))).sort(compareStudentName);
@@ -153,7 +159,8 @@ export function StudentRoster({profile,refresh,syncRefresh,ping}){
   finally{setExporting(false);}
  }
  return <section className="panel roster"><h2>Danh sách học sinh</h2><p className="muted">Cấu trúc theo mẫu: hồ sơ, điểm danh theo buổi, điểm kiểm tra và nhận xét. Ô trống = có mặt, bấm ô để đánh dấu vắng. Số tiết và buổi học riêng cho từng lớp.</p>
- <SheetsConnectionPanel profile={profile} classes={classes} sessions={data.sessions}
+ <SharedRoster key={profile.school_id} schoolId={profile.school_id} refresh={refresh} version={version}/>
+ <SheetsConnectionPanel key={profile.school_id} profile={profile} classes={classes} sessions={data.sessions}
    refresh={refresh} syncRefresh={syncRefresh} rosterVersion={version} logoData={reportLogo} logoLabel={center?.name||profile.school_name||'IC3'}
    onSynced={()=>setVersion(v=>v+1)}/>
  <div className="roster-export-options">
