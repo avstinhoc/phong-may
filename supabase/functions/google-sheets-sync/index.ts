@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { importPKCS8, SignJWT } from "npm:jose@5.10.0";
-import { canReconcileMissingRows, studentSheetSortPlan, mergedRowMoves, verifiedCodeMatch, matchedStudentBatches, verifiedRowMapping, uniqueArchivedStudentRow } from "./nameSort.js";
+import { headerSafeMoves, recoverRoster, verifyRecalculatedRows, canReconcileMissingRows, studentSheetSortPlan, mergedRowMoves, verifiedCodeMatch, matchedStudentBatches, verifiedRowMapping, uniqueArchivedStudentRow } from "./nameSort.js";
 
 type Dict = Record<string, any>;
 const ORIGIN="https://phong-may.vercel.app";
@@ -282,6 +282,14 @@ async function syncClass(db:any,link:Dict,map:Dict,token:string,actorId:string,m
  const students=await studentsFromDB(db,link.school_id,map.class_name);
  const taughtSessionIds=new Set((await sessionsFromDB(db,link.school_id,map.class_name)).map(s=>s.id));
  const conflicts:string[]=[];
+ const originalRows=map.student_rows||{};
+ if(mode==="pull_names"||mode==="pull"){
+  const recovered=recoverRoster(rows,students,asDate);
+  if(recovered&&Object.keys(originalRows).every(id=>recovered[id])){
+   // Repair a permutation before treating any row as a rename or deletion.
+   map={...map,student_rows:recovered};
+  }
+ }
  let retiredOnWeb=0,retiredOnSheet=0;
  if(mode==="pull_names"||mode==="pull"){
   const mapped={...(map.student_rows||{})};
@@ -621,8 +629,8 @@ async function syncClass(db:any,link:Dict,map:Dict,token:string,actorId:string,m
  if(mode!=="preview"){
   const {error}=await db.from("school_sheet_tabs").update({
     student_rows:newStudentRows,attendance_snapshot:attendanceSnapshot,last_synced_at:new Date().toISOString()
-  }).eq("id",map.id);
-  if(error)conflicts.push("Chưa lưu được ánh xạ học sinh.");
+  }).eq("id",map.id).eq("link_id",link.id).eq("student_rows",JSON.stringify(originalRows)).select("id").single();
+  if(error)throw fail("Liên kết dòng vừa thay đổi. Đã dừng để tránh ghi đè.",409);
   await db.from("school_sheet_links").update({last_synced_at:new Date().toISOString()}).eq("id",link.id);
  }
  return {counts,retiredOnWeb,retiredOnSheet,createdStudents:newRows.length,conflicts:conflicts.slice(0,40),tab:map.sheet_title};
@@ -654,12 +662,14 @@ async function sortStudentTab(db:any,link:Dict,map:Dict,token:string){
  const template=meta.sheets.find((s:Dict)=>s.properties.title==="Gốc");
  const serialRange={sheetId:map.sheet_gid,startRowIndex:7,endRowIndex:70,startColumnIndex:1,endColumnIndex:2};
  const serialRequests:Dict[]=[];
+ let formulasBefore:any[]=[];
  if(template&&template.properties.sheetId!==map.sheet_gid){
-  const ranges=[sheetName("Gốc")+"!B8",sheetName(map.sheet_title)+"!B8:B70"];
+  const ranges=[sheetName("Gốc")+"!B8",sheetName(map.sheet_title)+"!B8:B70",sheetName(map.sheet_title)+"!A8:A70"];
   const params=new URLSearchParams({valueRenderOption:"FORMULA"});
   for(const range of ranges)params.append("ranges",range);
   const response=await api("https://sheets.googleapis.com/v4/spreadsheets/"+link.spreadsheet_id+"/values:batchGet?"+params,token);
-  const [source,current]=(await response.json()).valueRanges;
+  const [source,current,codes]=(await response.json()).valueRanges;
+  formulasBefore=codes?.values||[];
   const formula=source.values?.[0]?.[0];
   const cells=current.values||[];
   if(typeof formula==="string"&&/^=MAP\(/i.test(formula)&&
@@ -678,7 +688,7 @@ async function sortStudentTab(db:any,link:Dict,map:Dict,token:string){
  const oldMapping=map.student_rows||{};
  const preflight=verifiedRowMapping(grid,grid,oldMapping);
  if(!preflight.safe)return {sorted:false,warning:preflight.reason};
- const batch=mergedRowMoves(plan,map.sheet_gid,tab.merges||[]);
+ const batch=headerSafeMoves(plan,map.sheet_gid,tab.merges||[],grid);
  if(batch.warning)return {sorted:false,warning:batch.warning};
 
  // Temporarily invalidate row coordinates while Google is moving rows.
@@ -715,14 +725,27 @@ async function sortStudentTab(db:any,link:Dict,map:Dict,token:string){
   console.warn("google_sheets_sort_failed",map.class_name,(e as any)?.googleStatus||"unknown");
  }
  let post:any[]=[];
- try{
-  post=await readTab(link.spreadsheet_id,map.sheet_title,token);
- }catch(readError){
-  throw fail("Google Sheets bị lỗi khi đọc lại dòng sau sắp xếp. Ánh xạ đã tạm khóa để tránh ghi nhầm học sinh; thử đồng bộ lại.",503);
+ let verified:Dict={safe:false};
+ // Retry reads only. A timed-out write may already have moved all rows.
+ for(const delay of [0,400,1200]){
+  if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+  try{
+   post=await readTab(link.spreadsheet_id,map.sheet_title,token);
+   verified=verifiedRowMapping(grid,post,oldMapping);
+   if(verified.safe)break;
+   if(delay&&formulasBefore.some(r=>String(r[0]||"").startsWith("="))){
+    const url="https://sheets.googleapis.com/v4/spreadsheets/"+link.spreadsheet_id+
+      "/values/"+a1(map.sheet_title,"A8:A70")+"?valueRenderOption=FORMULA";
+    const formulasAfter=(await (await api(url,token)).json()).values||[];
+    const recovered=verifyRecalculatedRows(grid,post,oldMapping,formulasBefore,formulasAfter);
+    if(recovered){verified=recovered;break;}
+   }
+  }catch(e){
+   if((e as any)?.googleStatus===403)throw e;
+  }
  }
- const verified=verifiedRowMapping(grid,post,oldMapping);
  if(!verified.safe)
-  throw fail("Sheets đổi dòng nhưng chưa xác minh được học sinh: "+verified.reason+" Ánh xạ đang được khóa để tránh ghi sai.",409);
+  throw fail("Chưa thể ghép chắc chắn từng học sinh sau khi xếp tên. Đã tạm khóa ghi theo dòng và sẽ tự đối chiếu khi đồng bộ lại.",409);
  const complete=!studentSheetSortPlan(post.slice(3,66)).needsSort;
  const saved=await db.from("school_sheet_tabs").update({
    student_rows:verified.mapping,last_synced_at:new Date().toISOString()
@@ -1245,14 +1268,30 @@ Deno.serve(async(req:Request)=>{
    if((await archivedClassNames(db,link.school_id)).has(student.class_name))throw fail("Lớp đã đóng.",409);
    const map=await getMap(db,link.id,student.class_name);
    if(!map)throw fail("Lớp chưa được liên kết với tab Sheets.",409);
-   const rowNo=Number((map.student_rows||{})[studentId]);
+   let rowNo=Number((map.student_rows||{})[studentId]);
    const ordinal=Number((map.lesson_columns||{})[sessionId]);
-   if(!Number.isInteger(rowNo)||rowNo<8||!Number.isInteger(ordinal)||ordinal<1||ordinal>70)
+   if(!Number.isInteger(ordinal)||ordinal<1||ordinal>70)
      throw fail("Chưa ghép dòng học sinh hoặc buổi học với Sheets.",409);
    const shared=await workbookPeerLinks(link);
    if(!await sharedClassWriteAllowed(shared.admin,link,shared.peers,student.class_name))
     throw fail("Lớp do hồ sơ trường khác cùng tên quản lý; không được ghi đè điểm danh.",409);
-   const rows=await readTab(link.spreadsheet_id,map.sheet_title,token);
+   let rows=await readTab(link.spreadsheet_id,map.sheet_title,token);
+   if(!Number.isInteger(rowNo)||rowNo<8||rowNo>70||normalize(rows[rowNo-5]?.[2])!==normalize(student.full_name)){
+    const meta=await metadata(link.spreadsheet_id,token);
+    const current=meta.sheets?.some((t:Dict)=>t.properties.sheetId===map.sheet_gid&&t.properties.title===map.sheet_title);
+    if(!current)throw fail("Tab lớp đã thay đổi. Đã dừng ghi điểm danh.",409);
+    const roster=await studentsFromDB(db,link.school_id,student.class_name);
+    const repaired=recoverRoster(rows,roster,asDate);
+    if(!repaired?.[studentId]||Object.keys(map.student_rows||{}).some(id=>!repaired[id]))
+     throw fail("Chưa ghép được duy nhất từng học sinh. Hãy kiểm tra tên trùng hoặc mã học sinh.",409);
+    rows=await readTab(link.spreadsheet_id,map.sheet_title,token);
+    const check=recoverRoster(rows,roster,asDate);
+    if(JSON.stringify(check)!==JSON.stringify(repaired))throw fail("Danh sách đang thay đổi, chưa ghi điểm danh.",409);
+    const saved=await db.from("school_sheet_tabs").update({student_rows:repaired})
+     .eq("id",map.id).eq("link_id",link.id).eq("student_rows",JSON.stringify(map.student_rows||{})).select("id").single();
+    if(saved.error)throw fail("Lớp đang đồng bộ, vui lòng thử lại.",409);
+    rowNo=repaired[studentId];
+   }
    if(normalize((rows[rowNo-5]||[])[2])!==normalize(student.full_name))
      throw fail("Dòng học sinh trong Sheets đã đổi, cần kiểm tra lại trước khi ghi.",409);
    const {data:mark,error:markError}=await db.from("attendance").select("status")
@@ -1389,3 +1428,4 @@ Deno.serve(async(req:Request)=>{
   return respond(e.status||500,{error:e.message||"Không thể liên kết Google Sheets."},origin);
  }
 });
+

@@ -136,3 +136,68 @@ export function uniqueArchivedStudentRow(student, sheetNames, activeStudents, in
  if(Object.entries(mapping||{}).some(([id,oldRow])=>id!==student.id&&Number(oldRow)===row))return null;
  return row;
 }
+
+
+// Trim only the accidental 7–8 header overhang. Row 7 owns the merged
+// value. Never split a merge spanning two pupils or hide row 8 again.
+export function headerSafeMoves(plan, sheetId, merges, grid) {
+  const keep=[], trim=[];
+  for(const m of merges){
+    const start=m.startColumnIndex??0;
+    if(m.sheetId!==sheetId||m.startRowIndex!==6||m.endRowIndex!==8||
+       !(m.endColumnIndex>start)||m.endColumnIndex>98){
+      keep.push(m); continue;
+    }
+    if((grid[3]||[]).slice(start,m.endColumnIndex).some(v=>v!=null&&v!==''))
+      return {warning:'Dòng 8 đang có dữ liệu trong vùng gộp. Đã giữ nguyên để kiểm tra.'};
+    trim.push({unmergeCells:{range:m}});
+    if(m.endColumnIndex-start>1)
+      trim.push({mergeCells:{range:{...m,endRowIndex:7},mergeType:'MERGE_ALL'}});
+  }
+  const batch=mergedRowMoves(plan,sheetId,keep);
+  return batch.warning?batch:{requests:[...trim,...batch.requests]};
+}
+
+const keyOf = v=>String(v??'').normalize('NFC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('vi');
+
+// A complete, one-to-one roster is required for automatic recovery.
+// Row numbers, STT, fuzzy matches and accent folding are not identities.
+export function recoverRoster(grid, students, parseDate){
+  if(!students.length||students.length>63)return null;
+  const byName=new Map(students.map(s=>[keyOf(s.full_name),s]));
+  if(byName.size!==students.length)return null;
+  const found={}, codes=new Set();
+  for(let i=3;i<Math.min(grid.length,66);i++){
+    const row=grid[i]||[],name=keyOf(row[2]);
+    if(!name)continue;
+    const st=byName.get(name);
+    if(!st||found[st.id])return null;
+    const code=keyOf(row[0]);
+    if(code){
+      if(codes.has(code)||code.startsWith('#')||(st.student_code&&keyOf(st.student_code)!==code))return null;
+      codes.add(code);
+    }
+    if(st.date_of_birth&&keyOf(row[3])&&parseDate(row[3])!==st.date_of_birth)return null;
+    found[st.id]=i+5;
+  }
+  return Object.keys(found).length===students.length?found:null;
+}
+
+// Formula-generated codes may recalculate after a move. Only allow the
+// exception for formula cells, never for a changed literal student code.
+export function verifyRecalculatedRows(before, after, mapping, formulasBefore, formulasAfter){
+  const clean = (grid, formulas)=>grid.map((row,i)=>{
+    if(i<3||!String(formulas[i-3]?.[0]??'').startsWith('='))return row;
+    const copy=[...row];copy[0]='';return copy;
+  });
+  const a=clean(before,formulasBefore),b=clean(after,formulasAfter);
+  const result=verifiedRowMapping(a,b,mapping);
+  if(!result.safe)return null;
+  for(const [id,n] of Object.entries(mapping)){
+    const next=result.mapping[id];
+    const old=before[n-5],now=after[next-5];
+    if(keyOf(old[0])!==keyOf(now[0])&&
+      ![formulasBefore[n-8],formulasAfter[next-8]].every(r=>String(r?.[0]??'').startsWith('=')))return null;
+  }
+  return result;
+}
