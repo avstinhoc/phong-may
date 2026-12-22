@@ -119,7 +119,7 @@ export function SheetsConnectionPanel({profile,classes=[],sessions=[],logoData=n
     let total=0;
     while(!cancelled){
       setMessage(total?'Đã đối chiếu '+checked+'/'+total+' lớp · Đang xử lý lớp thứ '+(offset+1)+'.':'Đang đọc danh sách lớp và đồng bộ lớp đầu tiên…');
-      const data=await api({action:'auto_sync_school',offset,single_class:true});
+      const data=await api({action:'auto_sync_school',offset,single_class:true,previous_errors:allErrors.length>0});
       if(cancelled)return;
       total=data.totalClasses||0;
       checked+=data.classesChecked||0;

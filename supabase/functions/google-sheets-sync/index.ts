@@ -908,7 +908,7 @@ async function reconcileClassTabs(admin:any,link:Dict,meta:Dict,token:string){
  }
  return {blocked,ignoredTabs,messages};
 }
-async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,onlyClass="",batchSize=3){
+async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,onlyClass="",batchSize=3,previousErrors=false){
  const {data:school,error:schoolError}=await db.from("schools").select("id,name").eq("id",link.school_id).maybeSingle();
  if(schoolError||!school)throw fail("Không có quyền đọc trường.",403);
  const {data:classes,error:classErr}=await db.from("classes").select("class_name")
@@ -1000,7 +1000,7 @@ async function syncSchool(db:any,link:Dict,token:string,ownerId:string,offset=0,
   properties:{sheetId:t.id,index:i},fields:"index"
  }})),token);
  // Do not claim a successful full sync when a class failed.
- if(classNames.length && errors.length===0){
+ if(classNames.length && errors.length===0 && !previousErrors && offset+batchSize>=allClasses.length){
   const {error:updateError}=await db.from("school_sheet_links")
    .update({last_synced_at:new Date().toISOString(),last_error:null}).eq("id",link.id);
   if(updateError)errors.push("Không thể cập nhật mốc đồng bộ: "+updateError.message);
@@ -1214,7 +1214,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="auto_sync_school"){
    const offset=Math.max(0,Math.min(60,Number(payload.offset)||0));
-   const result=await syncSchool(db,link,token,ownerId,offset,"",payload.single_class===true?1:3);
+   const result=await syncSchool(db,link,token,ownerId,offset,"",payload.single_class===true?1:3,payload.previous_errors===true);
    return respond(200,{success:true,...result},origin);
   }
   if(action==="auto_sync_class"){
