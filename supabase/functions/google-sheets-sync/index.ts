@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { importPKCS8, SignJWT } from "npm:jose@5.10.0";
-import { headerSafeMoves, recoverRoster, verifyRecalculatedRows, canReconcileMissingRows, studentSheetSortPlan, mergedRowMoves, verifiedCodeMatch, matchedStudentBatches, verifiedRowMapping, uniqueArchivedStudentRow } from "./nameSort.js";
+import { headerSafeMoves, recoverRoster, verifyRecalculatedRows, canReconcileMissingRows, studentSheetSortPlan, verifiedCodeMatch, matchedStudentBatches, verifiedRowMapping, uniqueArchivedStudentRow } from "./nameSort.js";
 
 type Dict = Record<string, any>;
 const ORIGIN="https://phong-may.vercel.app";
@@ -725,25 +725,29 @@ async function sortStudentTab(db:any,link:Dict,map:Dict,token:string){
   console.warn("google_sheets_sort_failed",map.class_name,(e as any)?.googleStatus||"unknown");
  }
  let post:any[]=[];
- let verified:Dict={safe:false};
+ let restored:Dict={safe:false};
  // Retry reads only. A timed-out write may already have moved all rows.
  for(const delay of [0,400,1200]){
   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
   try{
    post=await readTab(link.spreadsheet_id,map.sheet_title,token);
-   verified=verifiedRowMapping(grid,post,oldMapping);
-   if(verified.safe)break;
+   const verified=verifiedRowMapping(grid,post,oldMapping);
+   if(verified.safe){
+    if(delay<1200&&studentSheetSortPlan(post.slice(3,66)).needsSort)continue;
+    restored=verified;break;
+   }
    if(delay&&formulasBefore.some(r=>String(r[0]||"").startsWith("="))){
     const url="https://sheets.googleapis.com/v4/spreadsheets/"+link.spreadsheet_id+
       "/values/"+a1(map.sheet_title,"A8:A70")+"?valueRenderOption=FORMULA";
     const formulasAfter=(await (await api(url,token)).json()).values||[];
     const recovered=verifyRecalculatedRows(grid,post,oldMapping,formulasBefore,formulasAfter);
-    if(recovered){verified=recovered;break;}
+    if(recovered){restored=recovered;break;}
    }
   }catch(e){
    if((e as any)?.googleStatus===403)throw e;
   }
  }
+ const verified=restored;
  if(!verified.safe)
   throw fail("Chưa thể ghép chắc chắn từng học sinh sau khi xếp tên. Đã tạm khóa ghi theo dòng và sẽ tự đối chiếu khi đồng bộ lại.",409);
  const complete=!studentSheetSortPlan(post.slice(3,66)).needsSort;
