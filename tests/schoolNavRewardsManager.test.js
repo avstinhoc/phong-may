@@ -42,7 +42,9 @@ test('school cards have only one student portal action, no code, register or cop
 });
 
 test('student reward management reuses ledger, scopes by school id and never bypasses backend redemption rules',()=>{
- assert.match(management,/\.eq\('school_id',schoolId\)/);
+ assert.match(management,/\.in\('school_id',schoolIds\)/);
+ assert.match(management,/schoolIds=\[\.\.\.new Set\(\[schoolId,\.\.\.shares\.map\(s=>s\.canonical_school_id\)/);
+ assert.match(management,/school_id:student\.school_id,student_id:studentId/);
  assert.match(management,/\.eq\('student_id',studentId\)/);
  assert.match(management,/from\('ic3_star_wallets'\)/);
  assert.match(management,/from\('student_records'\)\.insert\(record\)/);
@@ -73,4 +75,18 @@ test('same verified private workbook produces a shared leaderboard without movin
  assert.match(sql,/is_sheet_owner desc/);
  assert.doesNotMatch(sql,/delete from public\.(?:students|student_records|classes)/i);
  assert.doesNotMatch(sql,/update public\.(?:students|student_records|classes)/i);
+});
+
+test('normal class dropdown resolves a co-taught class to the canonical roster instead of the local empty alias',()=>{
+ const roster=read('../src/StudentRoster.jsx');
+ assert.ok(app.includes('s.sharedClass.local_school_id===school?.id'));
+ assert.ok(app.includes('school_id:grant.canonical_school_id,shared_class_id:grant.canonical_class_id'));
+ assert.ok(roster.includes('shares.find(s=>s.class_name===className)'));
+ assert.ok(roster.includes('selectedShared&&renderSharedClass?renderSharedClass(selectedShared,query)'));
+ assert.ok(roster.includes('classes={localClasses}'));
+ assert.ok(app.includes('s.class_id===profile.shared_class_id'));
+ assert.ok(management.includes('rows.filter(inRosterScope)'));
+ assert.ok(management.includes('s.canonical_school_id===row.school_id&&s.canonical_class_id===row.class_id'));
+ assert.ok(management.includes('!shares.some(s=>s.class_name===row.class_name)'));
+ assert.ok(app.includes('school_id:selected.school_id,created_by:profile.id'));
 });
