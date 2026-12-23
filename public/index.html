@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IC3 • Chủ đề 1</title>
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IC3 Studio • GS6</title>
 <style>body{background:#eff5f8;color:#152f46;font:17px/1.55 system-ui;margin:auto;max-width:800px;padding:14px}article,header{background:white;padding:5%;margin:18px 0;border-radius:16px}header{border-top:7px solid #057770}h1{line-height:1.2}b,summary{color:#046961}label{display:block;padding:9px;background:#f3f7fa;margin:5px 0;border-radius:8px}input{accent-color:#00756b;margin-right:12px}img{max-width:100%;display:block;margin:auto}button{border:none;background:#046961;color:white;padding:13px 20px;border-radius:12px;font:inherit;cursor:pointer}footer{position:sticky;bottom:0;background:#eff5f8;padding:10px 0}strong{display:block;padding:7px}summary{cursor:pointer}</style>
 <style>header{padding:12px 18px}progress{width:100%;accent-color:#057770}footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap}button{padding:10px 15px}button:disabled{opacity:.45}label:has(:checked){background:#d0f4ee}#score{font-weight:bold}</style>
 <style>[hidden]{display:none!important}form{background:white;border-radius:16px;padding:5%}form input{box-sizing:border-box;width:100%;font:inherit;padding:10px;border:1px solid #91aeba;border-radius:8px;margin:4px 0 15px}form label{background:white;padding:0}#msg{color:#963908}#send{position:sticky;top:0;background:white;padding:12px}</style>
@@ -33,20 +33,20 @@ footer{position:static;background:transparent;justify-content:space-between}foot
 <form hidden id="auth"><h2>Trang giáo viên</h2><label>Mã truy cập riêng<input type="password" required id="key" autocomplete="current-password"></label><button>Quản lý kết quả →</button></form>
 <section hidden id="dash">
 <div class="line"><h2>Kết quả ôn tập</h2><div><button class="ghost" id="settings">⚙ Cài đặt</button> <button class="ghost" id="refresh">Làm mới</button> <button id="csv">Tải CSV ↓</button></div></div>
-<div id="stats"></div><div class="panel"><div class="line"><input id="search" placeholder="Tìm tên học sinh" aria-label="Họ tên"><select id="schools" aria-label="Trường"></select><select id="classes" aria-label="Lớp"></select><select id="examFilter" aria-label="Mã bài"><option value="">Tất cả mã bài</option><option>IC3TEST1</option><option>IC3TEST2</option></select><select id="state"  aria-label="Trạng thái"></select></div>
+<div id="stats"></div><div class="panel"><div class="line"><input id="search" placeholder="Tìm tên học sinh" aria-label="Họ tên"><select id="schools" aria-label="Trường"></select><select id="classes" aria-label="Lớp"></select><select id="examFilter" aria-label="Mã bài"><option value="">Tất cả mã bài</option><option>IC3TEST1</option><option>CK1LV1</option><option>CK1LV2</option></select><select id="state"  aria-label="Trạng thái"></select></div>
 <p id="count"></p><div class="scroll"><table><thead><tr><th>Mã bài</th><th>Học sinh</th><th>Lớp</th><th>Trường</th><th>Thời gian</th><th>Điểm / 1.000</th><th>Lần nhắc</th><th>Điểm trừ</th><th>Đánh giá</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody id="rows"></tbody></table></div></div></section>
 <dialog id="prefs"><div class="line"><h2>Cài đặt bài ôn</h2><button class="ghost" onclick="this.closest('dialog').close()">Đóng</button></div>
 <form id="edit"><label>Trường<input id="schoolPref" maxlength="120" placeholder="Để trống để học sinh tự nhập"></label><label>Danh sách lớp<input id="classPref" maxlength="1500" placeholder="6A1, 6A2, 7A1"></label><small>Phân cách các lớp bằng dấu phẩy. Để trống nếu cho phép tự nhập.</small>
 <div id="toggles"></div><p id="notice" role="status"></p><button>Lưu cài đặt</button></form></dialog>
 <style>#toggles label{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #eee}#toggles input{appearance:none;width:46px;height:25px;background:#c5ccdb;border-radius:30px;margin:0;cursor:pointer;padding:3px}#toggles input:checked{background:#5144e8}#toggles input:before{content:"";display:block;background:white;width:17px;height:17px;border-radius:100%}#toggles input:checked:before{margin-left:auto}#login select{display:block;width:100%;margin-bottom:14px}#edit{border:none;padding:0;box-shadow:none}</style><dialog id="detail"><button style="float:right" onclick="this.parentElement.close()">Đóng</button><div id="info"></div></dialog>
-<section id="home"><div id="hero"><small>IC3 GS6 &nbsp; / &nbsp; LEVEL 1</small><h1>Ôn tập<br>công nghệ số</h1><div>Chủ đề 1 &nbsp; · &nbsp; Luyện tập và kiểm tra</div>
+<section id="home"><div id="hero"><small>IC3 GS6 &nbsp; / &nbsp; LEVEL 1 & 2</small><h1>Ôn tập<br>công nghệ số</h1><div>Luyện tập và kiểm tra cuối kỳ I</div>
 <svg viewBox="0 0 400 260" aria-hidden="true"><circle cx="200" cy="136" r="120" fill="#ffffff12"/><g transform="rotate(-7 200 125)"><rect x="73" y="38" width="250" height="171" rx="16" fill="#171255"/><rect x="78" y="32" width="240" height="164" rx="13" fill="#c7ccff"/><rect x="90" y="44" width="216" height="139" rx="8" fill="#fff"/><path d="M48 202H350L326 224H69Z" fill="#989cef"/><rect x="47" y="197" width="304" height="11" rx="5" fill="#e3e4ff"/><path d="M111 73H218M111 97H257M111 122H222M111 147H192" stroke="#ced3fb" stroke-width="11" stroke-linecap="round"/><path d="M111 73H169" stroke="#6054ec" stroke-width="11" stroke-linecap="round"/></g><circle cx="295" cy="143" r="49" fill="#6aefc2"/><path d="M273 142l15 15 29-32" stroke="#124a52" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M42 57l6 18 18 6-18 6-6 18-6-18-18-6 18-6ZM343 12l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z" fill="#ffdc77"/></svg></div>
 <form id="login"><h2>Thông tin học sinh</h2><p><b>Trên 800/1.000 điểm là đạt.</b> </p><label>Mã bài<input id="exam" autocomplete="off" required placeholder="Nhập mã bài giáo viên cung cấp" maxlength="24"></label><p id="hint"></p>
 <label>Họ và tên<input id="student" required maxlength="120" autocomplete="name" placeholder="Nguyễn Minh Anh"></label>
 <label>Lớp<input id="cls" required maxlength="120" placeholder="6A1"></label>
 <label>Trường<input id="school" required maxlength="120" placeholder="THCS …"></label>
 <p>Khi em nộp bài, thông tin trên và kết quả sẽ được lưu vào hệ thống của giáo viên. Đừng tải lại trang trong lúc làm bài.</p>
-<p>Khi bắt đầu, bài làm sẽ mở toàn màn hình. <b>Mỗi lần hiện cảnh báo rời bài sẽ trừ 20 điểm.</b></p><p id="msg" role="alert"></p><button>Bắt đầu làm bài →</button></form></section><header hidden><b>IC3 GS6 • Level 1 • Chủ đề 1</b><b id="badge"></b><span id="penalty"></span><b id="clock"></b><button id="expand" hidden>⛶ Toàn màn hình</button><small hidden id="fsNote">Trình duyệt chưa bật toàn màn hình. Em vẫn có thể làm bài.</small><div id="who"></div><progress hidden max="50"></progress><div id="score"></div><small id="progressText"></small></header>
+<p>Khi bắt đầu, bài làm sẽ mở toàn màn hình. <b>Mỗi lần hiện cảnh báo rời bài sẽ trừ 20 điểm.</b></p><p id="msg" role="alert"></p><button>Bắt đầu làm bài →</button></form></section><header hidden><b id="levelName">IC3 GS6</b><b id="badge"></b><span id="penalty"></span><b id="clock"></b><button id="expand" hidden>⛶ Toàn màn hình</button><small hidden id="fsNote">Trình duyệt chưa bật toàn màn hình. Em vẫn có thể làm bài.</small><div id="who"></div><progress hidden max="50"></progress><div id="score"></div><small id="progressText"></small></header>
 
 <div id="send" role="status" hidden></div>
 <style>#reminder{width:min(430px,80vw);border-top:6px solid #e69522}#reminder h2{margin:10px 0}#leaveCount{color:#995300}#resume{width:100%}#fsNote{color:#854600}</style>
@@ -89,9 +89,9 @@ function pic(parent,v){
  if(parent.tagName!=='LABEL')p.onclick=()=>{document.getElementById('zoomPic').src=p.src;document.getElementById('zoom').showModal()}
 }
 function startClock(){
- clearInterval(timer);flags.clear();$('grid').classList.toggle('test2',code==='IC3TEST2');
- $('badge').textContent=code+' · '+pages.length+' câu';$('clock').textContent='';
- if(code!=='IC3TEST2')return;
+ clearInterval(timer);flags.clear();$('grid').classList.toggle('test2',code!=='IC3TEST1');
+ $('levelName').textContent=code==='CK1LV2'?'IC3 GS6 • Level 2':'IC3 GS6 • Level 1';$('badge').textContent=code+' · '+pages.length+' câu';$('clock').textContent='';
+ if(code==='IC3TEST1')return;
  expires=Date.now()+2400000;
  function tick(){
  const s=Math.max(0,Math.ceil((expires-Date.now())/1000));
@@ -113,10 +113,10 @@ function rebuild(){
  const cols=rows[0][1].includes('Có')?['Có','Không']:['Đúng','Sai'];const match=rows.length>1&&!binary;
  add(box,'h3',n===1&&i===27?'Quan sát các đầu cáp A–E. Chọn Đúng hoặc Sai cho từng nhận định.':title);
  const area=add(box,'div');area.className='area'+(img?' illustrated':'');
- if(img){let p=add(area,'img');p.src='data:image/jpeg;base64,'+IMG[img];p.alt='Hình minh họa câu '+number;p.onclick=()=>{document.getElementById('zoomPic').src=p.src;document.getElementById('zoom').showModal()}}
- const table=add(area,'div');if(match&&!img)table.className='definitions';
+ if(img&&img!=='g6n2_outlook'){let p=add(area,'img');p.src='data:image/jpeg;base64,'+IMG[img];p.alt='Hình minh họa câu '+number;p.onclick=()=>{document.getElementById('zoomPic').src=p.src;document.getElementById('zoom').showModal()}}
+ if(img==='g6n2_outlook'){area.className='area';area.style.maxWidth='100%'};const table=add(area,'div');if(match&&!img)table.className='definitions';
  let active=null,terms=[];
- if(n===3&&match){
+ if(n>=3&&match){
  const tray=add(table,'div');tray.className='tray';add(tray,'small','Kéo tên vào ô tương ứng hoặc chọn trực tiếp trong ô.');
  terms=rows[0][1].map((label,h)=>{
  const b=add(tray,'button',label);b.draggable=true;const value=String(rows[0][3][h]);
@@ -130,10 +130,27 @@ function rebuild(){
  const id=n+'-'+i+'-'+j,u=add(table,'div');u.className='unit '+(binary?'binary':match?'pair':'single');
  if(s.startsWith('@'))pic(u,s);else if(s)add(u,'span',s.replace(/^Hình ([A-E]): Là /,'$1 · '));
  let picked;
- if(match){
+ if(img==='g6n2_outlook'){
+ const tip=add(u,'small','Nhấp vào vị trí em chọn trên ảnh. Em có thể chọn lại trước khi nộp.');
+ const scroller=add(u,'div');scroller.style.overflow='auto';
+ const canvas=add(scroller,'div');canvas.style.cssText='position:relative;min-width:920px;cursor:crosshair';
+ const picture=add(canvas,'img');picture.src='data:image/jpeg;base64,'+IMG[img];picture.alt='Thanh công cụ lịch Outlook';picture.style.cssText='display:block;width:100%;max-height:none;margin:0;cursor:crosshair';
+ const pin=add(canvas,'span');pin.hidden=true;pin.style.cssText='border:3px solid #ed3838;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 2px white;pointer-events:none;position:absolute;transform:translate(-50%,-50%)';
+ const slot=add(u,'input');slot.type='radio';slot.name='q'+checks.length;slot.hidden=true;slot.value='';
+ canvas.onclick=e=>{
+ if(done)return;
+ const r=picture.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ pin.hidden=false;pin.style.left=x*100+'%';pin.style.top=y*100+'%';
+ const zones=[[742, 30, 72, 75], [680, 30, 60, 75], [14, 30, 86, 75], [100, 30, 46, 75], [148, 30, 48, 75], [206, 30, 118, 75], [826, 30, 112, 58], [946, 30, 116, 58]];
+ const hit=zones.findIndex(([l,t,w,h])=>x*1350>=l&&x*1350<=l+w&&y*565>=t&&y*565<=t+h);
+ slot.value=String(hit<0?zones.length:hit);
+ slot.checked=true;tip.textContent='Đã chọn vị trí. Nhấp vào ảnh để thay đổi.';main.onchange()
+ };
+ picked=()=>slot.checked?[Number(slot.value)]:[];
+ }else if(match){
  const sel=add(u,'select');sel.setAttribute('aria-label',s);sel.add(new Option('Chọn đáp án…',''));
  o.forEach((v,h)=>sel.add(new Option(v,String(idx[h]))));
- if(n===3){
+ if(n>=3){
  const update=()=>{const all=[...table.querySelectorAll('select')];
  for(const control of all)if(control!==sel&&control.value===sel.value)control.value='';
  active=null;terms.forEach(({b,value})=>{b.classList.remove('selected');b.classList.toggle('used',all.some(a=>a.value===value))});grid()};
@@ -162,7 +179,7 @@ let pos=0,done=false;
 function show(){
  pages.forEach((p,i)=>p.hidden=i!==pos);
  document.querySelector('progress').max=pages.length;document.querySelector('progress').value=pos+1;
- $('flag').hidden=code!=='IC3TEST2'||done;$('flag').textContent=flags.has(pos)?'⚑ Bỏ đánh dấu':'⚐ Đánh dấu';
+ $('flag').hidden=code==='IC3TEST1'||done;$('flag').textContent=flags.has(pos)?'⚑ Bỏ đánh dấu':'⚐ Đánh dấu';
  $('prev').disabled=pos===0;
  $('next').hidden=pos===pages.length-1;
  $('finish').hidden=done||pos!==pages.length-1;
@@ -175,8 +192,8 @@ $('flag').onclick=()=>{flags.has(pos)?flags.delete(pos):flags.add(pos);show()};
 $('finish').onclick=()=>{
  if(done)return;
  const missing=pages.filter(p=>!complete(p));
- if(code==='IC3TEST2'&&missing.length&&Date.now()<expires){pos=pages.indexOf(missing[0]);show();$('send').hidden=false;$('send').textContent='Còn '+missing.length+' câu chưa làm đủ. Hãy hoàn thành câu '+(pos+1)+' trước khi nộp.';return}
- if(code!=='IC3TEST2'&&missing.length&&!confirm('Còn '+missing.length+' câu chưa làm đủ. Nộp bài luôn?'))return;
+ if(code!=='IC3TEST1'&&missing.length&&Date.now()<expires){pos=pages.indexOf(missing[0]);show();$('send').hidden=false;$('send').textContent='Còn '+missing.length+' câu chưa làm đủ. Hãy hoàn thành câu '+(pos+1)+' trước khi nộp.';return}
+ if(code==='IC3TEST1'&&missing.length&&!confirm('Còn '+missing.length+' câu chưa làm đủ. Nộp bài luôn?'))return;
 
  const payload={...profile,departures,answers:Object.fromEntries(collect.map(fn=>fn()))};
  clearInterval(timer);done=true;stopGuard();
@@ -277,13 +294,13 @@ window.addEventListener('beforeunload',e=>{
 });
 
 const normalize=()=>$('exam').value.toUpperCase().replace(/\s/g,'');
-$('exam').oninput=()=>{$('hint').textContent=normalize()==='IC3TEST2'?'30 câu · 40 phút · Tự nộp khi hết giờ':normalize()==='IC3TEST1'?'50 câu · Không giới hạn thời gian':''};
+$('exam').oninput=()=>{$('hint').textContent=['CK1LV1','CK1LV2'].includes(normalize())?'30 câu · 40 phút · Tự nộp khi hết giờ':normalize()==='IC3TEST1'?'50 câu · Không giới hạn thời gian':''};
 $('login').onsubmit=async e=>{
  e.preventDefault();
  const values=['student','cls','school'].map(id=>$(id).value.trim());
  if(values.some(v=>!v||/^[=+@-]/.test(v))){$('msg').textContent='Em kiểm tra lại họ tên, lớp và trường nhé.';return}
  const [name,cls,school]=values;
- code=normalize();if(!['IC3TEST1','IC3TEST2'].includes(code)){$('msg').textContent='Mã bài chưa đúng. Em kiểm tra lại nhé.';return}
+ code=normalize();if(!['IC3TEST1','CK1LV1','CK1LV2'].includes(code)){$('msg').textContent='Mã bài chưa đúng. Em kiểm tra lại nhé.';return}
  if(starting)return;
  starting=true;$('role').disabled=true;$('login').querySelector('button').disabled=true;
  $('msg').textContent='Đang tải đề…';
@@ -318,7 +335,7 @@ function view(r){
  else for(const code of r[10].split(',')){
  const [a,b,c]=code.split('-').map(Number),q=BANK.find(x=>x[0]===a&&x[1]===b);
  if(!q||!q[4][c])continue;
- const [s,o,k]=q[4][c];add(box,'h4',(a===3?'IC3TEST2':'IIG Test '+a)+' · Câu '+b+' — '+q[2]);
+ const [s,o,k]=q[4][c];add(box,'h4',(a===4?'CK1LV2':a===3?'CK1LV1':'IIG Test '+a)+' · Câu '+b+' — '+q[2]);
  if(q[3])add(box,'img').src='data:image/jpeg;base64,'+IMG[q[3]];
  if(s.startsWith('@'))pic(box,s);else if(s)add(box,'p',s);if(o[0].startsWith('@')){add(box,'b','Đáp án đúng');k.forEach(i=>pic(box,o[i]))}else add(box,'b','Đáp án đúng · '+k.map(i=>o[i]).join(' / '));
  }

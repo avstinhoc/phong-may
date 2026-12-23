@@ -15,9 +15,10 @@ module.exports=async(req,res)=>{
  if(req.method==='GET')return send(cfg);
  if(req.method!=='POST'||!req.headers['content-type']?.startsWith('application/json'))return send({},400);
  const {op,d,key}=req.body;
- const code=String(d?.exam||'IC3TEST1').trim().toUpperCase().replace(/\s/g,'');
- if(!['IC3TEST1','IC3TEST2'].includes(code))return send({error:'Mã bài không đúng. Em kiểm tra lại mã giáo viên cung cấp.'},400);
- const bank=code==='IC3TEST2'?dbank.second:dbank,total=Object.keys(bank.keys).length;
+ let code=String(d?.exam||'IC3TEST1').trim().toUpperCase().replace(/\s/g,'');
+ if(op==='submit'&&code==='IC3TEST2')code='CK1LV1';
+ if(!['IC3TEST1','CK1LV1','CK1LV2'].includes(code))return send({error:'Mã bài không đúng. Em kiểm tra lại mã giáo viên cung cấp.'},400);
+ const bank=code==='CK1LV2'?dbank.third:code==='CK1LV1'?dbank.second:dbank,total=Object.keys(bank.keys).length;
  const admin=!!key&&key===E.TEACHER_KEY;
  if(op==='exam'||op==='submit'){
 
@@ -44,7 +45,7 @@ module.exports=async(req,res)=>{
  return send(await rpc('settings','',c));
  }
  if(op!=='list'||(d.id&&(!/^[a-f0-9]{32}$/.test(d.id)||!['Chưa xem','Cần ôn thêm','Đã xem','Lưu trữ'].includes(d.status))))return send({},400);
- const rows=await rpc('list',d.id||'',{status:d.status});for(const r of rows){r[11] ||= 'IC3TEST1';r[12] ||= 127;r[5]=finalScore(r[4],r[12],r[13]||0)}
- return send({rows,questions:[...dbank.questions,...dbank.second.questions],images:{...dbank.images,...dbank.second.images}});
+ const rows=await rpc('list',d.id||'',{status:d.status});for(const r of rows){r[11] ||= 'IC3TEST1';if(r[11]==='IC3TEST2')r[11]='CK1LV1';r[12] ||= 127;r[5]=finalScore(r[4],r[12],r[13]||0)}
+ return send({rows,questions:[...dbank.questions,...dbank.second.questions,...dbank.third.questions],images:{...dbank.images,...dbank.second.images,...dbank.third.images}});
  }catch{return send({error:'Chưa kết nối được cơ sở dữ liệu.'},503)}
 };
