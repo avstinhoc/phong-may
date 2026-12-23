@@ -90,7 +90,7 @@ function App() {
   const [profileError, setProfileError] = useState("");
   const school = schools.find(s => s.id === schoolId)||sharedSchools.find(s=>s.id===schoolId);
   const sharedClass=school?.sharedClass||null;
-  const profile = account ? {...account, school_id: school?.canonical_school_id||school?.id||null, school_name:school?.name||"", school_logo:school?.logo_data||null, shared_class_id:sharedClass?.canonical_class_id||null,shared_class_name:sharedClass?.class_name||null,shared_threshold:sharedClass?.violation_threshold||3} : null;
+  const profile = account ? {...account, school_id: school?.canonical_school_id||school?.id||null, school_name:school?.name||"", school_logo:school?.logo_data||null, shared_class_id:sharedClass?.canonical_class_id||null,shared_class_name:sharedClass?.class_name||null,shared_threshold:sharedClass?.violation_threshold||3,shared_classes:sharedClass?[]:sharedSchools.filter(s=>s.sharedClass.local_school_id===school?.id).map(s=>s.sharedClass)} : null;
   const [pageRaw, setPageRaw] = useState(()=>{
     try{
      const saved=sessionStorage.getItem('qlpm.page');return saved==='student_rewards'?'records':nav.some(x=>x[0]===saved)?saved:'dashboard';}
@@ -300,7 +300,7 @@ function App() {
           {!schoolId && !["workplaces","schools","settings","finance","reports","accounts","personal"].includes(page) && <div className="notice-box">Thêm trường đầu tiên để bắt đầu quản lý học sinh và lịch dạy.</div>}
           {schoolId && <>
           {page === "dashboard" && <Dashboard profile={profile} refresh={refresh} setPage={setPage} />}
-          {page === "roster" && (sharedClass?<SharedClassRoster profile={profile} refresh={refresh}/>:<StudentRoster profile={profile} refresh={refresh} syncRefresh={manualRefresh} ping={ping} />)}
+          {page === "roster" && (sharedClass?<SharedClassRoster profile={profile} refresh={refresh}/>:<StudentRoster key={profile.school_id} profile={profile} refresh={refresh} syncRefresh={manualRefresh} ping={ping} renderSharedClass={(grant,query)=><SharedClassRoster key={grant.canonical_class_id} profile={{...profile,school_id:grant.canonical_school_id,shared_class_id:grant.canonical_class_id,shared_class_name:grant.class_name,shared_threshold:grant.violation_threshold,shared_classes:[]}} refresh={refresh} embedded queryOverride={query}/>}/>)}
           {page === "students" && isTeacher && <Students profile={profile} refresh={refresh} reload={reload} ping={ping} navigate={setPage} />}
           {page === "computers" && <Computers profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           {page === "rollcall" && isTeacher && <RollCallView profile={profile} refresh={refresh} reload={reload} ping={ping} focusDate={calendarDate} setFocusDate={setCalendarDate} />}
@@ -569,7 +569,10 @@ function PublicStudentRegister({ ping }) {
   </div>;
 }
 
-function useRows(table, profile, refresh, extra = {}) {
+function useRows(table, profile, refresh, extra = {}, includeShared = false) {
+  const grants=includeShared?(profile?.shared_classes||[]):[];
+  const scopeIds=[...new Set([profile?.school_id,...grants.map(g=>g.canonical_school_id)].filter(Boolean))];
+  const scopeKey=JSON.stringify([scopeIds,grants.map(g=>[g.canonical_class_id,g.class_name])]);
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -582,7 +585,7 @@ function useRows(table, profile, refresh, extra = {}) {
       const paged=["classes","computer_assignments","computers","cleaning_logs","student_records","ic3_star_wallets","students","ic3_student_violation_totals"].includes(table);
       for(let offset=0;live;offset+=500){
         let q = supabase.from(table).select("*");
-        if (profile?.school_id && table !== "student_registrations") q = q.eq("school_id", profile.school_id);
+        if (profile?.school_id && table !== "student_registrations") q = scopeIds.length>1?q.in("school_id",scopeIds):q.eq("school_id", profile.school_id);
         Object.entries(extra).forEach(([k, v]) => {
           if (v !== undefined && v !== null) q = q.eq(k, v);
         });
@@ -592,30 +595,30 @@ function useRows(table, profile, refresh, extra = {}) {
         if(!paged||batch.data.length<500)break;
       }
       if (live) {
-        if(!error)setRows(data);
+        if(!error)setRows(table==="students"&&grants.length?data.filter(row=>row.school_id===profile.school_id?!grants.some(g=>g.class_name===row.class_name):grants.some(g=>g.canonical_school_id===row.school_id&&g.canonical_class_id===row.class_id)):data);
         setError(error?.message || "");
         setBusy(false);
       }
     })();
     return () => { live = false; };
-  }, [table, profile?.school_id, refresh, JSON.stringify(extra)]);
+  }, [table, profile?.school_id, refresh, JSON.stringify(extra),scopeKey]);
 
   return { rows, busy, error, setRows };
 }
 
-function SharedClassRoster({profile,refresh}){
+function SharedClassRoster({profile,refresh,embedded=false,queryOverride=""}){
  const [revision,setRevision]=useState(0),[query,setQuery]=useState("");
  useSchoolSync(Boolean(profile.shared_class_id),()=>setRevision(r=>r+1));
  const students=useRows("students",profile,refresh+revision);
  const wallets=useRows("ic3_star_wallets",profile,refresh+revision);
  const violations=useRows("ic3_student_violation_totals",profile,refresh+revision);
  const active=students.rows.filter(s=>s.status==="active"&&s.class_id===profile.shared_class_id).sort(compareStudentName);
- const rows=active.filter(s=>searchName(s.full_name).includes(searchName(query)));
+ const rows=active.filter(s=>searchName(s.full_name).includes(searchName(embedded?queryOverride:query)));
  const byStudent=new Map(wallets.rows.map(w=>[w.student_id,w]));
  const byViolation=new Map(violations.rows.map(v=>[v.student_id,v]));
  const busy=students.busy||wallets.busy||violations.busy,error=students.error||wallets.error||violations.error;
- return <><SectionHead title={"Danh sách lớp "+profile.shared_class_name} desc="Dữ liệu gốc của lớp dạy chung, không tạo học sinh hoặc ví sao thứ hai"/>
- <section className="panel"><div className="toolbar"><input aria-label="Tìm học sinh" placeholder="Tìm học sinh" value={query} onChange={e=>setQuery(e.target.value)}/><b>{active.length} học sinh</b><button className="btn outline" onClick={()=>setRevision(r=>r+1)}>Làm mới</button></div>
+ return <>{!embedded&&<SectionHead title={"Danh sách lớp "+profile.shared_class_name} desc="Dữ liệu gốc của lớp dạy chung, không tạo học sinh hoặc ví sao thứ hai"/>}
+ <section className={embedded?"shared-class-roster":"panel"}><div className="toolbar">{!embedded&&<input aria-label="Tìm học sinh" placeholder="Tìm học sinh" value={query} onChange={e=>setQuery(e.target.value)}/>}<b>{active.length} học sinh · Lớp dạy chung</b><button className="btn outline" onClick={()=>setRevision(r=>r+1)}>Làm mới</button></div>
  {busy?<p>Đang tải danh sách chung…</p>:error?<div className="notice-box">Không đọc được dữ liệu: {error}</div>:<div className="table-wrap"><table><thead><tr><th>STT</th><th>Họ và tên</th><th>Lớp</th><th>Sao hiện có</th><th>Tổng sao</th><th>Lỗi biên bản</th></tr></thead><tbody>{rows.map((s,i)=><tr key={s.id}><td>{i+1}</td><td>{s.full_name}</td><td>{s.class_name}</td><td>{Number(byStudent.get(s.id)?.available||0)}</td><td>{Number(byStudent.get(s.id)?.earned||0)}</td><td>{Number(byViolation.get(s.id)?.violations||0)}</td></tr>)}</tbody></table>{!rows.length&&<p>Không tìm thấy học sinh.</p>}</div>}</section></>;
 }
 
@@ -1531,15 +1534,20 @@ function UnifiedRecords({profile,refresh,reload,ping}){
   </>;
 }
 function Records({ profile, refresh, reload, ping, historyOnly=false }) {
-  const students=useRows("students",profile,refresh);
-  const records=useRows("student_records",profile,refresh);
-  const violationTotals=useRows("ic3_student_violation_totals",profile,refresh);
+  const grants=profile.shared_classes||[];
+  const scopeIds=[...new Set([profile.school_id,...grants.map(g=>g.canonical_school_id)])];
+  const scopeKey=scopeIds.join(",");
+  const students=useRows("students",profile,refresh,{},true);
+  const records=useRows("student_records",profile,refresh,{},true);
+  const violationTotals=useRows("ic3_student_violation_totals",profile,refresh,{},true);
   const [selectedClass,setSelectedClass]=useState("");
   const [selectedStudent,setSelectedStudent]=useState("");
   const [nameQuery,setNameQuery]=useState("");
   const [editHistory,setEditHistory]=useState(false),[editingRecord,setEditingRecord]=useState(null);
   const [awardStars,setAwardStars]=useState(1);
   const [threshold,setThreshold]=useState(3);
+  const sharedSelection=grants.find(g=>g.class_name===selectedClass);
+  const shownThreshold=sharedSelection?.violation_threshold||threshold;
   const [reports,setReports]=useState([]);
   const [reportNote,setReportNote]=useState({});
   const [busy,setBusy]=useState(false);
@@ -1563,7 +1571,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
     (async()=>{
       const [s,r]=await Promise.all([
         profile.shared_class_id?Promise.resolve({data:{violation_report_threshold:profile.shared_threshold},error:null}):supabase.from("schools").select("violation_report_threshold").eq("id",profile.school_id).maybeSingle(),
-        supabase.from("student_incident_reports").select("*").eq("school_id",profile.school_id).order("created_at",{ascending:false}).limit(200)
+        supabase.from("student_incident_reports").select("*").in("school_id",scopeIds).order("created_at",{ascending:false}).limit(200)
       ]);
       if(!mounted)return;
       if(!s.error&&s.data)setThreshold(s.data.violation_report_threshold||3);
@@ -1571,7 +1579,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
       else ping("Không đọc được biên bản: "+r.error.message);
     })();
     return()=>{mounted=false;};
-  },[profile.school_id,refresh]);
+  },[profile.school_id,refresh,scopeKey]);
   async function save(e){
     e.preventDefault();
     if(!form.student_id)return ping("Chọn học sinh trước khi lưu.");
@@ -1585,7 +1593,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
       ' · Lớp '+selected.class_name+'?'))return;
     setBusy(true);
     const {error}=await supabase.from("student_records").insert({
-      ...form,school_id:profile.school_id,created_by:profile.id,
+      ...form,school_id:selected.school_id,created_by:profile.id,
        ...(form.record_type==='break'?{record_type:'reward',star_event:'penalty'}:{}),
        points:form.record_type==='break'?-2:disorder?-Number(penalty):form.record_type==='reward'?rewardAmount:Number(form.points)
     });
@@ -1654,7 +1662,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
         </select>
       </label>
       <label className="field-inline">Ngưỡng lập biên bản
-        <select disabled={busy||Boolean(profile.shared_class_id)} value={threshold} onChange={e=>changeThreshold(e.target.value)} aria-label="Số lần vi phạm lập biên bản">
+        <select disabled={busy||Boolean(profile.shared_class_id)||Boolean(sharedSelection)} value={shownThreshold} onChange={e=>changeThreshold(e.target.value)} aria-label="Số lần vi phạm lập biên bản">
           <option value="3">3 lần vi phạm</option><option value="4">4 lần vi phạm</option>
         </select>
       </label>
@@ -1690,7 +1698,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
           {disorder&&<label>Số sao bị trừ<input required type="number" min="2" step="1" value={penalty} onChange={e=>setPenalty(e.target.value)}/></label>}
           <label>Ngày<input required type="date" value={form.record_date} onChange={e=>setForm({...form,record_date:e.target.value})}/></label>
           <label>Ghi chú<textarea maxLength={1500} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
-          {form.student_id&&<p className="notice-box">Học sinh này có <b>{violationCounts.get(form.student_id)||0} lỗi</b>. Đến mốc {threshold} lỗi sẽ có biên bản nháp, giáo viên kiểm tra trước khi xác nhận.</p>}
+          {form.student_id&&<p className="notice-box">Học sinh này có <b>{violationCounts.get(form.student_id)||0} lỗi</b>. Đến mốc {shownThreshold} lỗi sẽ có biên bản nháp, giáo viên kiểm tra trước khi xác nhận.</p>}
           <button className="btn primary full" disabled={busy}>{busy?"Đang lưu…":"Lưu ghi nhận"}</button>
         </form>
       </div>}
@@ -1722,14 +1730,14 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
         </div>
         {!filteredRecords.length&&<Empty text="Chưa có ghi nhận cho bộ lọc này."/>}
         {editHistory&&editingRecord&&<RecordCorrectionEditor key={editingRecord.id} record={editingRecord}
-          students={students.rows.filter(st=>st.status==='active')}
+          students={students.rows.filter(st=>st.status==='active'&&st.school_id===editingRecord.school_id)}
           onCancel={()=>setEditingRecord(null)}
           onSaved={message=>{setEditingRecord(null);ping(message);notifySchoolChange();reload();}}/>}
       </div>
     </div>
     <section className="panel incident-reports-panel">
       <h3>Biên bản vi phạm</h3>
-      <p className="muted">Đủ {threshold} lần vi phạm sẽ tạo biên bản nháp. Bản in kết hợp mẫu học sinh tường trình, bảng lỗi đã ghi nhận và phần ký xác nhận; học sinh tự điền phần giải trình. Giáo viên kiểm tra rồi xác nhận, không tự áp dụng hình thức kỷ luật.</p>
+      <p className="muted">{!selectedClass&&grants.length?"Ngưỡng lập biên bản phụ thuộc từng lớp dạy chung.":"Đủ "+shownThreshold+" lần vi phạm sẽ tạo biên bản nháp."} Bản in kết hợp mẫu học sinh tường trình, bảng lỗi đã ghi nhận và phần ký xác nhận; học sinh tự điền phần giải trình. Giáo viên kiểm tra rồi xác nhận, không tự áp dụng hình thức kỷ luật.</p>
       {reports.filter(r=>{
         const st=students.rows.find(s=>s.id===r.student_id);
         return st&&(!selectedClass||st.class_name===selectedClass)&&(!selectedStudent||st.id===selectedStudent);
