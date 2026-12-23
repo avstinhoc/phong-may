@@ -16,7 +16,7 @@ test('profile edits the three summary cards, not just individual history rows',(
  assert.match(manager,/p_expected_available:oldAvailable/);
  assert.match(manager,/Lý do chỉnh sửa \(bắt buộc\)/);
  assert.match(manager,/ic3_student_stat_audit/);
- assert.match(app,/useRows\("ic3_student_violation_totals",profile,refresh\)/);
+ assert.match(app,/useRows\("ic3_student_violation_totals",profile,refresh,\{\},true\)/);
  assert.match(sql,/create or replace view public.ic3_star_wallets/);
  assert.match(sql,/from adjusted s/);
  assert.match(sql,/create or replace function public.get_class_violation_badges/);
