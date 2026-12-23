@@ -45,6 +45,10 @@ export function StudentRewardManagement({profile,refresh}){
  const statsReady=statsState==='ready'&&!rosterFailed;
  const [localRefresh,setLocalRefresh]=useState(0);
  const schoolId=profile?.school_id;
+ const shares=profile?.shared_classes||[];
+ const schoolIds=[...new Set([schoolId,...shares.map(s=>s.canonical_school_id)].filter(Boolean))];
+ const scopeKey=JSON.stringify([schoolIds,shares.map(s=>[s.canonical_class_id,s.class_name])]);
+ const inRosterScope=row=>row.school_id===schoolId?!shares.some(s=>s.class_name===row.class_name):shares.some(s=>s.canonical_school_id===row.school_id&&s.canonical_class_id===row.class_id);
  function refreshAfterWrite(){
   setLocalRefresh(n=>n+1);
   notifySchoolChange();
@@ -55,18 +59,18 @@ export function StudentRewardManagement({profile,refresh}){
    if(!schoolId){setStudents([]);setWallets([]);setViolationTotals([]);setLoading(false);return;}
    if(!students.length)setLoading(true);
    Promise.all([
-     allRows(()=>supabase.from('students').select('id,school_id,class_id,full_name,class_name,status').eq('school_id',schoolId).eq('status','active')),
-     allRows(()=>supabase.from('classes').select('id,school_id,class_name,archived_at,retired_at').eq('school_id',schoolId))
+     allRows(()=>supabase.from('students').select('id,school_id,class_id,full_name,class_name,status').in('school_id',schoolIds).eq('status','active')),
+     allRows(()=>supabase.from('classes').select('id,school_id,class_name,archived_at,retired_at').in('school_id',schoolIds))
    ]).then(([rows,catalog])=>{
      if(!alive)return;
-     setStudents(currentStudents(rows,catalog));
+     setStudents(currentStudents(rows.filter(inRosterScope),catalog));
      setRosterFailed(false);
      setLoading(false);
    }).catch(()=>{if(alive){setLoading(false);setRosterFailed(true);}});
    // Keep search and class filters available even if a statistics request times out.
    Promise.all([
-     allRows(()=>supabase.from('ic3_star_wallets').select('*').eq('school_id',schoolId),'student_id'),
-     allRows(()=>supabase.from('ic3_student_violation_totals').select('student_id,violations,adjustment').eq('school_id',schoolId),'student_id'),
+     allRows(()=>supabase.from('ic3_star_wallets').select('*').in('school_id',schoolIds),'student_id'),
+     allRows(()=>supabase.from('ic3_student_violation_totals').select('student_id,violations,adjustment').in('school_id',schoolIds),'student_id'),
    ]).then(([balances,violations])=>{
      if(!alive)return;
      setWallets(balances);
@@ -74,16 +78,16 @@ export function StudentRewardManagement({profile,refresh}){
      setStatsState('ready');
    }).catch(()=>{if(alive)setStatsState('error');});
    return()=>{alive=false;};
- },[schoolId,refresh,localRefresh]);
+ },[schoolId,scopeKey,refresh,localRefresh]);
  useEffect(()=>{
    let alive=true;
    if(!schoolId||!studentId){setHistory([]);setStatAudit([]);return;}
    supabase.from('ic3_student_stat_audit').select('id,before_totals,after_totals,reason,changed_at')
-     .eq('school_id',schoolId).eq('student_id',studentId).order('changed_at',{ascending:false}).limit(5)
+     .in('school_id',schoolIds).eq('student_id',studentId).order('changed_at',{ascending:false}).limit(5)
      .then(({data,error})=>{if(alive){if(error)setError(error.message);else setStatAudit(data||[]);}})
      .catch(err=>{if(alive)setError(err.message);});
    supabase.from('student_records').select('id,student_id,record_type,star_event,title,points,note,record_date,created_at')
-     .eq('school_id',schoolId).eq('student_id',studentId)
+     .in('school_id',schoolIds).eq('student_id',studentId)
      .order('created_at',{ascending:false}).limit(100)
      .then(({data,error})=>{
        if(!alive)return;
@@ -91,7 +95,7 @@ export function StudentRewardManagement({profile,refresh}){
        else setHistory(data||[]);
      }).catch(err=>{if(alive)setError(err.message);});
    return()=>{alive=false;};
- },[schoolId,studentId,refresh,localRefresh]);
+ },[schoolId,scopeKey,studentId,refresh,localRefresh]);
  useEffect(()=>{
    let alive=true;
    if(!schoolId){setRewardActivity([]);setActivityLoading(false);return;}
@@ -104,7 +108,7 @@ export function StudentRewardManagement({profile,refresh}){
      for(let start=0;start<20000;start+=pageSize){
        const {data,error}=await supabase.from('student_records')
          .select('id,student_id,record_type,star_event,title,points,record_date,created_at')
-         .eq('school_id',schoolId).in('record_type',['reward','point'])
+         .in('school_id',schoolIds).in('record_type',['reward','point'])
          .order('created_at',{ascending:false}).order('id',{ascending:false})
          .range(start,start+pageSize-1);
        if(error)throw error;
@@ -116,7 +120,7 @@ export function StudentRewardManagement({profile,refresh}){
    })().catch(err=>{if(alive)setActivityError(err?.message||String(err));})
      .finally(()=>{if(alive)setActivityLoading(false);});
    return()=>{alive=false;};
- },[schoolId,refresh,localRefresh]);
+ },[schoolId,scopeKey,refresh,localRefresh]);
  const classes=useMemo(()=>[...new Set(students.map(s=>s.class_name).filter(Boolean))]
    .sort((a,b)=>a.localeCompare(b,'vi',{numeric:true})),[students]);
  const visible=useMemo(()=>students.filter(st=>
@@ -220,7 +224,7 @@ export function StudentRewardManagement({profile,refresh}){
        if(err)throw err;
      }else{
        const record={
-         school_id:schoolId,student_id:studentId,created_by:profile.id,
+         school_id:student.school_id,student_id:studentId,created_by:profile.id,
          record_date:recordDate,note:note.trim().slice(0,500),
          record_type:kind==='point'?'point':kind==='violation'?'violation':'reward',
          title:kind==='award'?'Điểm thưởng':kind==='disorder'?'Mất trật tự':
@@ -396,7 +400,7 @@ export function StudentRewardManagement({profile,refresh}){
            </React.Fragment>)}
            {!history.length&&<p className="srm-message">Chưa có ghi nhận cho học sinh này.</p>}
          </div>
-         {editing&&<RecordCorrectionEditor key={editing.id} record={editing} students={students}
+         {editing&&<RecordCorrectionEditor key={editing.id} record={editing} students={students.filter(s=>s.school_id===student?.school_id)}
            onCancel={()=>setEditing(null)}
            onSaved={message=>{setEditing(null);setSuccess(message);refreshAfterWrite();}}/>}
        </section>
