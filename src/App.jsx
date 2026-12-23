@@ -83,18 +83,22 @@ function App() {
   const [session, setSession] = useState(null);
   const [account, setProfile] = useState(null);
   const [schools, setSchools] = useState([]);
+  const [sharedSchools,setSharedSchools] = useState([]);
   const [workplaces,setWorkplaces] = useState([]);
   const [workplaceSchools,setWorkplaceSchools] = useState([]);
   const [schoolId, setSchoolId] = useState(()=>{try{return sessionStorage.getItem('qlpm.schoolId')||'';}catch{return '';}});
   const [profileError, setProfileError] = useState("");
-  const school = schools.find(s => s.id === schoolId);
-  const profile = account ? {...account, school_id: school?.id || null, school_name: school?.name || "", school_logo:school?.logo_data||null} : null;
-  const [page, setPageRaw] = useState(()=>{
+  const school = schools.find(s => s.id === schoolId)||sharedSchools.find(s=>s.id===schoolId);
+  const sharedClass=school?.sharedClass||null;
+  const profile = account ? {...account, school_id: school?.canonical_school_id||school?.id||null, school_name:school?.name||"", school_logo:school?.logo_data||null, shared_class_id:sharedClass?.canonical_class_id||null,shared_class_name:sharedClass?.class_name||null,shared_threshold:sharedClass?.violation_threshold||3} : null;
+  const [pageRaw, setPageRaw] = useState(()=>{
     try{
      const saved=sessionStorage.getItem('qlpm.page');return saved==='student_rewards'?'records':nav.some(x=>x[0]===saved)?saved:'dashboard';}
     catch{return 'dashboard';}
   });
+  const page=sharedClass&&!["roster","records","personal"].includes(pageRaw)?"records":pageRaw;
   const setPage=id=>setPageRaw(id==="student_rewards"?"records":id);
+  const selectScope=id=>{setSchoolId(id);if(id.startsWith("shared:"))setPage("records");};
   const [scopeRefresh,setScopeRefresh]=useState(0);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
@@ -144,11 +148,12 @@ function App() {
       if (live) {
         setProfile(error ? null : data);
         setProfileError(error?.message || (!data ? "Chưa có hồ sơ. Hãy chạy migration để đồng bộ tài khoản Auth sang profiles." : ""));
-        const [result,unitsResult,linksResult,membershipsResult]=await Promise.all([
+        const [result,unitsResult,linksResult,membershipsResult,sharedResult]=await Promise.all([
           supabase.from("schools").select("id,name,logo_data").order("name"),
           supabase.from("workplaces").select("id,name,kind,created_by,logo_data").order("name"),
           supabase.from("workplace_schools").select("workplace_id,school_id"),
-          supabase.from("school_members").select("school_id").eq("user_id",session.user.id)
+          supabase.from("school_members").select("school_id").eq("user_id",session.user.id),
+          supabase.rpc("qlpm_my_shared_classes")
         ]);
         if (!live) return;
         if (result.error) setProfileError(result.error.message);
@@ -160,10 +165,14 @@ function App() {
             })
           : {schools:result.data||[],workplaces:(unitsResult.data||[]).filter(w=>w.created_by===session.user.id),
              links:linksResult.data||[]};
-        setSchools(scoped.schools);
+        const shared=(sharedResult.data||[]).filter(g=>!scoped.schools.some(sc=>sc.id===g.canonical_school_id)).map(g=>({
+          id:"shared:"+g.canonical_class_id,canonical_school_id:g.canonical_school_id,name:g.school_name,
+          label:g.school_name+" · "+g.class_name+" (dạy chung)",sharedClass:g
+        }));
+        setSchools(scoped.schools);setSharedSchools(shared);
         setWorkplaces(scoped.workplaces);
         setWorkplaceSchools(scoped.links);
-        setSchoolId(current=>scoped.schools.some(sc=>sc.id===current)?current:scoped.schools[0]?.id||"");
+        setSchoolId(current=>[...scoped.schools,...shared].some(sc=>sc.id===current)?current:scoped.schools[0]?.id||shared[0]?.id||"");
         if(unitsResult.error||linksResult.error||membershipsResult.error)
           setNotice("Không tải đủ phạm vi trường và trung tâm của tài khoản. Vui lòng làm mới và kiểm tra phân quyền.");
         setLoading(false);
@@ -185,7 +194,7 @@ function App() {
     await supabase.auth.signOut();
     try{sessionStorage.removeItem('qlpm.page');sessionStorage.removeItem('qlpm.schoolId');}catch{}
     setProfile(null);
-    setSchools([]);setWorkplaces([]);setWorkplaceSchools([]); setSchoolId(""); setPage("dashboard");
+    setSchools([]);setSharedSchools([]);setWorkplaces([]);setWorkplaceSchools([]); setSchoolId(""); setPage("dashboard");
   };
 
   if (!supabase) return <SetupScreen />;
@@ -219,7 +228,7 @@ function App() {
           <button className="mobile-close" onClick={() => setMobileNav(false)}><X size={18} /></button>
         </div>
         <div className="school-chip">
-          <School size={16} /><select aria-label="Trường đang quản lý" value={schoolId} onChange={e => setSchoolId(e.target.value)}>
+          <School size={16} /><select aria-label="Trường đang quản lý" value={schoolId} onChange={e => selectScope(e.target.value)}>
             <option value="" disabled>Chọn trường</option>
             {workplaces.length?<>
               {workplaces.map(unit=>{
@@ -234,12 +243,13 @@ function App() {
                   <option value={s.id} key={s.id}>{s.name}</option>)}
               </optgroup>
             </>:schools.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}
+            {sharedSchools.length>0&&<optgroup label="Lớp dạy chung">{sharedSchools.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
            </select>
         </div>
         <nav className="nav-scroll" aria-label="Menu chính">
           {[["GIẢNG DẠY", ["dashboard", "attendance", "rollcall", "roster", "records", "evaluation"]],
             ["PHÒNG MÁY", ["computers", "students", "settings", "leaderboard", "cleaning"]],
-            ["QUẢN LÝ", ["workplaces", "schools", "finance", "reports", "accounts"]]].map(([group, ids]) => <React.Fragment key={group}>
+            ["QUẢN LÝ", ["workplaces", "schools", "finance", "reports", "accounts"]]].map(([group,ids])=>[group,sharedClass?ids.filter(id=>["roster","records"].includes(id)):ids]).filter(([,ids])=>ids.length).map(([group, ids]) => <React.Fragment key={group}>
             <div className="nav-label">{group}</div>
             <ChevronRight size={17} className="profile-chevron"/>
             {ids.map(id => nav.find(n => n[0] === id)).filter(([id]) => id!=="accounts" || profile.role === "admin").map(([id,label,Icon]) => <button key={id} className={`nav-item ${page === id ? "active" : ""}`} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/>{label}</button>)}
@@ -274,6 +284,7 @@ function App() {
         {notice && <div className="toast"><CheckCircle2 size={17} />{notice}</div>}
 
         <div className="content" key={(["workplaces","schools","settings","finance","reports","accounts","personal"].includes(page)?page:schoolId)+':'+page}>
+          {sharedClass?<div className="notice-box">Lớp {sharedClass.class_name} dạy chung · Hai giáo viên dùng cùng danh sách, số sao, điểm và lịch sử ghi nhận.</div>:sharedSchools.filter(s=>s.sharedClass.local_school_id===schoolId).map(s=><div className="notice-box" key={s.id}>Lớp {s.sharedClass.class_name} dùng chung danh sách và sao thưởng. <button type="button" className="mini-btn" onClick={()=>selectScope(s.id)}>Mở lớp {s.sharedClass.class_name} dạy chung</button></div>)}
           {page === "schools" && <SchoolManager
             schools={schools} workplaces={workplaces} workplaceSchools={workplaceSchools} role={profile.role}
             onCreated={id => {setSchoolId(id); reloadScope();}}
@@ -289,7 +300,7 @@ function App() {
           {!schoolId && !["workplaces","schools","settings","finance","reports","accounts","personal"].includes(page) && <div className="notice-box">Thêm trường đầu tiên để bắt đầu quản lý học sinh và lịch dạy.</div>}
           {schoolId && <>
           {page === "dashboard" && <Dashboard profile={profile} refresh={refresh} setPage={setPage} />}
-          {page === "roster" && <StudentRoster profile={profile} refresh={refresh} syncRefresh={manualRefresh} ping={ping} />}
+          {page === "roster" && (sharedClass?<SharedClassRoster profile={profile} refresh={refresh}/>:<StudentRoster profile={profile} refresh={refresh} syncRefresh={manualRefresh} ping={ping} />)}
           {page === "students" && isTeacher && <Students profile={profile} refresh={refresh} reload={reload} ping={ping} navigate={setPage} />}
           {page === "computers" && <Computers profile={profile} refresh={refresh} reload={reload} ping={ping} />}
           {page === "rollcall" && isTeacher && <RollCallView profile={profile} refresh={refresh} reload={reload} ping={ping} focusDate={calendarDate} setFocusDate={setCalendarDate} />}
@@ -302,9 +313,9 @@ function App() {
         </div>
         <footer>IC3 GS6 Computer Lab <span>•</span> Dữ liệu được lưu trên Supabase</footer>
       </main>
-      <HelpAssistant key={profile.id} profile={profile} page={page}
+      {!sharedClass&&<HelpAssistant key={profile.id} profile={profile} page={page}
         scheduleTeacher={{id:profile.id,name:profile.full_name}}
-        onSaved={reload} onNavigate={id=>{setPage(id);setMobileNav(false);}} />
+        onSaved={reload} onNavigate={id=>{setPage(id);setMobileNav(false);}} />}
     </div>
   );
 }
@@ -590,6 +601,22 @@ function useRows(table, profile, refresh, extra = {}) {
   }, [table, profile?.school_id, refresh, JSON.stringify(extra)]);
 
   return { rows, busy, error, setRows };
+}
+
+function SharedClassRoster({profile,refresh}){
+ const [revision,setRevision]=useState(0),[query,setQuery]=useState("");
+ useSchoolSync(Boolean(profile.shared_class_id),()=>setRevision(r=>r+1));
+ const students=useRows("students",profile,refresh+revision);
+ const wallets=useRows("ic3_star_wallets",profile,refresh+revision);
+ const violations=useRows("ic3_student_violation_totals",profile,refresh+revision);
+ const active=students.rows.filter(s=>s.status==="active"&&s.class_id===profile.shared_class_id).sort(compareStudentName);
+ const rows=active.filter(s=>searchName(s.full_name).includes(searchName(query)));
+ const byStudent=new Map(wallets.rows.map(w=>[w.student_id,w]));
+ const byViolation=new Map(violations.rows.map(v=>[v.student_id,v]));
+ const busy=students.busy||wallets.busy||violations.busy,error=students.error||wallets.error||violations.error;
+ return <><SectionHead title={"Danh sách lớp "+profile.shared_class_name} desc="Dữ liệu gốc của lớp dạy chung, không tạo học sinh hoặc ví sao thứ hai"/>
+ <section className="panel"><div className="toolbar"><input aria-label="Tìm học sinh" placeholder="Tìm học sinh" value={query} onChange={e=>setQuery(e.target.value)}/><b>{active.length} học sinh</b><button className="btn outline" onClick={()=>setRevision(r=>r+1)}>Làm mới</button></div>
+ {busy?<p>Đang tải danh sách chung…</p>:error?<div className="notice-box">Không đọc được dữ liệu: {error}</div>:<div className="table-wrap"><table><thead><tr><th>STT</th><th>Họ và tên</th><th>Lớp</th><th>Sao hiện có</th><th>Tổng sao</th><th>Lỗi biên bản</th></tr></thead><tbody>{rows.map((s,i)=><tr key={s.id}><td>{i+1}</td><td>{s.full_name}</td><td>{s.class_name}</td><td>{Number(byStudent.get(s.id)?.available||0)}</td><td>{Number(byStudent.get(s.id)?.earned||0)}</td><td>{Number(byViolation.get(s.id)?.violations||0)}</td></tr>)}</tbody></table>{!rows.length&&<p>Không tìm thấy học sinh.</p>}</div>}</section></>;
 }
 
 function Metric({ label, value, sub, Icon, tone = "teal" }) {
@@ -1498,7 +1525,7 @@ function UnifiedRecords({profile,refresh,reload,ping}){
     <div className="toolbar unified-record-tabs">
       <button type="button" className={"btn "+(tab==="manage"?"primary":"outline")} onClick={()=>setTab("manage")}>Ghi nhận & quản lý sao</button>
       <button type="button" className={"btn "+(tab==="history"?"primary":"outline")} onClick={()=>setTab("history")}>Lịch sử lớp & biên bản</button>
-      <button type="button" className={"btn "+(tab==="decorations"?"primary":"outline")} onClick={()=>setTab("decorations")}>Quyền trang trí máy</button>
+      {!profile.shared_class_id&&<button type="button" className={"btn "+(tab==="decorations"?"primary":"outline")} onClick={()=>setTab("decorations")}>Quyền trang trí máy</button>}
     </div>
     {tab==="manage"?<StudentRewardManagement profile={profile} refresh={refresh} key={profile.school_id}/>:tab==="history"?<Records profile={profile} refresh={refresh} reload={reload} ping={ping} historyOnly/>:<SeatStyleTeacher key={profile.school_id} schoolId={profile.school_id}/>}
   </>;
@@ -1535,7 +1562,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
     let mounted=true;
     (async()=>{
       const [s,r]=await Promise.all([
-        supabase.from("schools").select("violation_report_threshold").eq("id",profile.school_id).maybeSingle(),
+        profile.shared_class_id?Promise.resolve({data:{violation_report_threshold:profile.shared_threshold},error:null}):supabase.from("schools").select("violation_report_threshold").eq("id",profile.school_id).maybeSingle(),
         supabase.from("student_incident_reports").select("*").eq("school_id",profile.school_id).order("created_at",{ascending:false}).limit(200)
       ]);
       if(!mounted)return;
@@ -1627,7 +1654,7 @@ function Records({ profile, refresh, reload, ping, historyOnly=false }) {
         </select>
       </label>
       <label className="field-inline">Ngưỡng lập biên bản
-        <select disabled={busy} value={threshold} onChange={e=>changeThreshold(e.target.value)} aria-label="Số lần vi phạm lập biên bản">
+        <select disabled={busy||Boolean(profile.shared_class_id)} value={threshold} onChange={e=>changeThreshold(e.target.value)} aria-label="Số lần vi phạm lập biên bản">
           <option value="3">3 lần vi phạm</option><option value="4">4 lần vi phạm</option>
         </select>
       </label>
